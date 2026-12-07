@@ -67,7 +67,8 @@ def test_python_objects_list_their_members():
     class Solver:
         def __init__(self, mesh):
             self.mesh = mesh
-            self.gf = ngs.GridFunction(ngs.H1(mesh, order=2) * ngs.H1(mesh, order=1))
+            self.fes = ngs.H1(mesh, order=2) * ngs.H1(mesh, order=1)
+            self.gf = ngs.GridFunction(self.fes)
             self.u = self.gf.components[0]
             self.me = self
 
@@ -76,12 +77,18 @@ def test_python_objects_list_their_members():
     ws = Workspace()
     ws.add_namespace({"mesh": mesh, "solver": solver})
     ws.shown.value = True
-    assert ws._by_name["solver"].members == ("solver.mesh", "solver.gf", "solver.u")
+    assert ws._by_name["solver"].members == ("solver.mesh", "solver.fes", "solver.gf", "solver.u")
     assert ws._by_name["solver.gf"].members == ("solver.gf.components[0]", "solver.gf.components[1]")
     assert ws.get("solver.gf.components[1]") is solver.gf.components[1]
+    # components of a product space are explorable, function components link to them
+    assert ws._by_name["solver.fes"].members == ("solver.fes.components[0]",
+                                                 "solver.fes.components[1]")
+    assert ("space", "solver.fes.components[1]", "solver.fes.components[1]") \
+        in ws._by_name["solver.gf.components[1]"].details
     # a stored component links to its function and is not counted again
     assert ("part of", "solver.gf", "solver.gf") in ws._by_name["solver.u"].details
     assert ws.memory("solver.u") == ws.memory("solver.gf") == (solver.gf.vec.size * 8, 0)
     # the mesh counts under its own name, the solver gets the rest
     _, _, rows = ws.memory_report()
-    assert [r[0] for r in rows] == ["mesh", "solver"] and rows[1][2] == solver.gf.vec.size * 8
+    assert [r[0] for r in rows] == ["mesh", "solver"]
+    assert rows[1][2] == solver.gf.vec.size * 8 + ws.memory("solver.fes.components[0]")[0]

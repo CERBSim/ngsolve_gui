@@ -12,17 +12,17 @@ from ngapp.components import Observable
 @dataclass(frozen=True)
 class Entry:
     """``details`` are ``(label, value)`` or ``(label, value, ref)`` with
-    ``ref`` the id of another object; the scan turns them into ``(label,
-    value, name)``, the value the name of that object if it is in the
-    workspace. ``regions`` are ``(kind, indices, name)``, kind "material" or
-    "boundary". ``mesh_id`` identifies the mesh of a mesh, region or grid
+    ``ref`` another object (held, as ids of temporary wrappers like
+    components are reused); the scan turns them into ``(label, value,
+    name)``, the value the name of that object if it is in the workspace.
+    ``regions`` are ``(kind, indices, name)``, kind "material" or "boundary". ``mesh_id`` identifies the mesh of a mesh, region or grid
     function; functions with ``on_mesh`` can be drawn on the ``target``
     meshes and regions of their mesh (any if None). ``ident`` is the id of
     the object. A python object (``container``) with such members has their
     names as ``members`` (``solver.a``, ``solver.gfus[0]``), they have it as
     ``parent``. ``parts`` are ``(suffix, step)`` of objects that are part of
-    this one (the components of a grid function): they become its members
-    and count as this object."""
+    this one (the components of a grid function or product space): they
+    become its members and count as this object."""
 
     name: str
     kind: str
@@ -155,6 +155,7 @@ class Workspace:
         self._paths = {}     # entry name -> (name in a namespace, steps)
         self._by_name = {}
         self._part_of = {}   # id of a part -> name of the object it is part of
+        self._parts = []     # held, else the ids of temporary part wrappers are reused
         self.entries = Observable((), "workspace_entries")
         self.shown = Observable(False, "workspace_shown")
         self.shown.on_change(lambda v, _o: v and self._stale and self.refresh())
@@ -260,6 +261,7 @@ class Workspace:
                     part = _step(obj, step)
                 except (AttributeError, LookupError, TypeError):
                     continue
+                self._parts.append(part)
                 self._part_of.setdefault(id(part), name)
                 child = self._scan(name + suffix, part, (path[0], path[1] + (step,)),
                                    name, depth + 1, holders, sub)
@@ -276,14 +278,14 @@ class Workspace:
         if self._stale:
             return
         objs = self._objects()
-        self._paths, self._part_of, entries = {}, {}, []
+        self._paths, self._part_of, self._parts, entries = {}, {}, [], []
         for name, obj in objs.items():
             self._scan(name, obj, (name, ()), None, 0, frozenset(), entries)
         names = {}
         for e in sorted(entries, key=lambda e: e.parent is not None):
             names.setdefault(e.ident, e.name)
         # a part stored elsewhere links to the object it is part of
-        entries = [replace(e, details=(("part of", "", id(self.get(whole))),) + e.details)
+        entries = [replace(e, details=(("part of", "", self.get(whole)),) + e.details)
                    if (whole := self._part_of.get(e.ident)) and e.parent != whole else e
                    for e in entries]
         entries = tuple(replace(e, details=tuple(_resolve(d, names) for d in e.details))
@@ -299,5 +301,5 @@ def _step(obj, step):
 
 def _resolve(detail, names):
     label, value, *ref = detail
-    name = names.get(ref[0]) if ref else None
+    name = names.get(id(ref[0])) if ref else None
     return (label, value if name is None else name, name)

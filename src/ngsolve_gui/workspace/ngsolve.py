@@ -25,28 +25,33 @@ def _mesh(name, mesh):
                  regions, drawable=True, mesh_id=id(mesh), target=True)
 
 
+def _components(n):
+    return tuple((f".components[{i}]", ("components", i)) for i in range(n))
+
+
 def _fes(name, fes):
-    details = (("type", _space(fes)), ("mesh", f"{fes.mesh.dim}D mesh", id(fes.mesh)),
+    details = (("type", _space(fes)), ("mesh", f"{fes.mesh.dim}D mesh", fes.mesh),
                ("order", fes.globalorder), ("ndof", fes.ndof),
                ("free dofs", fes.FreeDofs().NumSet()), ("dim", fes.dim),
                ("complex", fes.is_complex))
+    parts = ()
     if isinstance(fes, ngs.ProductSpace):
         details += (("components", len(fes.components)),)
-    return Entry(name, "Space", "mdi-shape-outline", details)
+        parts = _components(len(fes.components))
+    return Entry(name, "Space", "mdi-shape-outline", details, parts=parts)
 
 
 def _gf(name, gf):
     fes = gf.space
-    details = (("space", _space(fes), id(fes)), ("mesh", f"{fes.mesh.dim}D mesh", id(fes.mesh)),
+    details = (("space", _space(fes), fes), ("mesh", f"{fes.mesh.dim}D mesh", fes.mesh),
                ("order", fes.globalorder), ("ndof", fes.ndof),
                ("dim", gf.dim), ("complex", fes.is_complex))
     if len(gf.components):
         details += (("components", len(gf.components)),)
     if len(gf.vecs) > 1:
         details += (("multidim", len(gf.vecs)),)
-    parts = tuple((f".components[{i}]", ("components", i)) for i in range(len(gf.components)))
     return Entry(name, "GridFunction", "mdi-function-variant", details, drawable=True,
-                 on_mesh=True, mesh_id=id(fes.mesh), parts=parts)
+                 on_mesh=True, mesh_id=id(fes.mesh), parts=_components(len(gf.components)))
 
 
 def _bf(name, bf):
@@ -54,21 +59,21 @@ def _bf(name, bf):
         nze = bf.mat.nze
     except TypeError:
         nze = None
-    details = (("space", _space(bf.space), id(bf.space)), ("ndof", bf.space.ndof),
+    details = (("space", _space(bf.space), bf.space), ("ndof", bf.space.ndof),
                ("nonzeros", "not assembled" if nze is None else nze))
     return Entry(name, "BilinearForm", "mdi-matrix", details)
 
 
 def _lf(name, lf):
     return Entry(name, "LinearForm", "mdi-vector-line",
-                 (("space", _space(lf.space), id(lf.space)), ("ndof", lf.space.ndof)))
+                 (("space", _space(lf.space), lf.space), ("ndof", lf.space.ndof)))
 
 
 def _region(name, region):
     mask = region.Mask()
     vb = str(region.VB()).split(".")[-1]
     return Entry(name, "Region", "mdi-select-group",
-                 (("type", vb), ("mesh", f"{region.mesh.dim}D mesh", id(region.mesh)),
+                 (("type", vb), ("mesh", f"{region.mesh.dim}D mesh", region.mesh),
                   ("regions", mask.NumSet()), ("of", len(mask))),
                  drawable=True, mesh_id=id(region.mesh),
                  target=vb == "VOL" or (vb == "BND" and region.mesh.dim == 3))
