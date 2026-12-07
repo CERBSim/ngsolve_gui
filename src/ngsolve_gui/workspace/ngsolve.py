@@ -64,8 +64,15 @@ def _bf(name, bf):
     return Entry(name, "BilinearForm", "mdi-matrix", details)
 
 
+# column vector in the style of mdi-matrix (svg path, Quasar renders it as an icon)
+_VECTOR_ICON = ("M5,2H9V4H7V20H9V22H5V2M19,2V22H15V20H17V4H15V2H19M11.5,5H12.5V10H13.5V11H10.5V10"
+                "H11.5V6L10.5,6.5V5.5L11.5,5M12,13C13.1,13 14,14.34 14,16C14,17.66 13.1,19 12,19"
+                "C10.9,19 10,17.66 10,16C10,14.34 10.9,13 12,13M12,14C11.45,14 11,14.9 11,16"
+                "C11,17.1 11.45,18 12,18C12.55,18 13,17.1 13,16C13,14.9 12.55,14 12,14Z")
+
+
 def _lf(name, lf):
-    return Entry(name, "LinearForm", "mdi-vector-line",
+    return Entry(name, "LinearForm", _VECTOR_ICON,
                  (("space", _space(lf.space), lf.space), ("ndof", lf.space.ndof)))
 
 
