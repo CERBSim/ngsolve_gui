@@ -39,10 +39,44 @@ def resolve_deformation(deform, cf, mesh_dim):
     return None
 
 
+def derived_quantities(cf):
+    """Scalars derived from a real 2x2 or 3x3 matrix field by name. Principal
+    values, von Mises and max shear are of the symmetric part; von Mises of
+    a 2x2 tensor assumes plane stress."""
+    dims = tuple(cf.dims)
+    if cf.is_complex or len(dims) != 2 or dims[0] != dims[1] or dims[0] not in (2, 3):
+        return {}
+    d = dims[0]
+    sym = ngs.Sym(cf)
+    eig = sym.Eig()
+    lam = [eig[d * d + i] for i in range(d)]   # not sorted
+    big, small = lam[0], lam[0]
+    for e in lam[1:]:
+        big, small = ngs.IfPos(e - big, e, big), ngs.IfPos(small - e, e, small)
+    lam = [small, sum(lam) - big - small, big] if d == 3 else [small, big]
+    if d == 3:
+        dev = sym - ngs.Trace(sym) / 3 * ngs.Id(3)
+        von_mises = ngs.sqrt(1.5 * ngs.InnerProduct(dev, dev))
+    else:
+        a, b, c = sym[0, 0], sym[0, 1], sym[1, 1]
+        von_mises = ngs.sqrt(a * a - a * c + c * c + 3 * b * b)
+    return {
+        "trace": ngs.Trace(cf),
+        "det": ngs.Det(cf),
+        "von Mises": von_mises,
+        "λ max": lam[-1],
+        **({"λ mid": lam[1]} if d == 3 else {}),
+        "λ min": lam[0],
+        "max shear": (lam[-1] - lam[0]) / 2,
+        "|skew|": ngs.Norm(ngs.Skew(cf)),
+    }
+
+
 class FieldSource(Part):
     """Sets the data of the ``field`` and ``deformation`` parts from a CF.
     Without a ``deformation`` argument a scalar field on a 1D or 2D mesh
-    deforms the mesh by its value."""
+    deforms the mesh by its value. Shows a derived quantity of the field
+    (``derived_quantities``) when the field part asks for one."""
 
     key = "source"
     requires = ("mesh", "field")
@@ -58,6 +92,7 @@ class FieldSource(Part):
         self.context = view.part("mesh")
         cf, options = self._initial
         self.set_cf(cf, **options)
+        self.effect(self._push_quantity)
 
     def set_cf(self, cf, order=None, labels=None, deformation=None,
                deformation_order=None, **_):
@@ -65,6 +100,9 @@ class FieldSource(Part):
         if labels is not None and len(labels) != cf.dim:
             print(f"Warning: ignoring {len(labels)} component labels for a {cf.dim}-component field")
             labels = None
+        dims = tuple(cf.dims)
+        if labels is None and len(dims) == 2 and dims[0] == dims[1] and dims[0] <= 3:
+            labels = [a + b for a in "xyz"[:dims[0]] for b in "xyz"[:dims[0]]]
         self.cf = cf
         self.order = order or default_order(cf)
         data = FunctionData(self.context.base_data, cf, order=self.order, component_labels=labels)
@@ -82,10 +120,28 @@ class FieldSource(Part):
         if deform is not None:
             deform_data = FunctionData(MeshData(self.region_or_mesh), deform,
                                        order=deformation_order or self.order)
+        self._data, self._vectors = data, vectors
+        self._quantities, self._derived = derived_quantities(cf), {}
+        field = self.view.part("field")
         with batch():
             part = self.view.part("deformation")
             if part is not None:
                 part.set_data(deform_data)
-            self.view.part("field").set_data(data, vectors)
+            field.quantities.value = tuple(self._quantities)
+            field.quantity.value = None
+            field.set_data(data, vectors)
             if self.view.draws:
                 self.context.changed()
+
+    def _push_quantity(self):
+        """The chosen derived quantity as the field data, evaluated on first use."""
+        field = self.view.part("field")
+        name = field.quantity.value
+        data = self._data
+        if name in self._quantities:
+            if name not in self._derived:
+                self._derived[name] = FunctionData(self.context.base_data, self._quantities[name],
+                                                   order=self.order, component_labels=[name])
+            data = self._derived[name]
+        if field.data.value is not data:
+            field.set_data(data, self._vectors)

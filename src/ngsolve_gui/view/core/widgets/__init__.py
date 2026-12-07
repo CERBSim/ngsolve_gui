@@ -215,31 +215,43 @@ class ColorbarLegend(Div):
 
     def _component_selector(self, field_part):
         """|u| / component picker beside the legend title. Fields with up to 3
-        components get a segmented control, wider ones a |u| pill and a
-        dropdown (keeps the legend narrow)."""
+        components get a segmented control, wider ones a dropdown (keeps the
+        legend narrow) of |u|, the components and the derived quantities of
+        the field (trace, von Mises, ...)."""
         dim = field_part.dim
         if dim <= 1:
             return None
         names = field_part.labels
+        # "norm", a component index or the name of a quantity
         shown = Observable("norm", "legend_component")
-        shown.on_change(lambda v, _o: setattr(
-            field_part.component, "value", -1 if v == "norm" else int(v)))
+
+        def show(v, _o=None):
+            with batch():
+                field_part.quantity.value = v if isinstance(v, str) and v != "norm" else None
+                field_part.component.value = v if isinstance(v, int) else -1
+        shown.on_change(show)
+
+        def offered(quantities, _o):
+            if isinstance(shown.value, str) and shown.value not in quantities:
+                shown.value = "norm"
+        field_part.quantities.on_change(offered)
         if dim <= 3:
-            opts = [("norm", "|u|")] + [(str(i), names[i]) for i in range(dim)]
+            opts = [("norm", "|u|")] + [(i, names[i]) for i in range(dim)]
             return Div(Segmented(opts, shown), ui_class=cb.legend_comp)
-        norm = Div("|u|", ui_class=on_cls(cb.legend_pill, cb.seg_btn_on,
-                                          computed(lambda: shown.value == "norm")))
-        norm.on("click", lambda e=None: setattr(shown, "value", "norm"))
         select = QSelect(
-            QTooltip("Component"),
-            ui_options=[{"label": n, "value": i} for i, n in enumerate(names)],
-            ui_model_value=computed(lambda: None if shown.value == "norm" else int(shown.value)),
+            QTooltip("Component or derived quantity"),
+            ui_options=computed(lambda: [{"label": "|u|", "value": "norm"}]
+                                + [{"label": n, "value": i} for i, n in enumerate(names)]
+                                + [{"label": q, "value": q} for q in field_part.quantities.value]),
+            ui_model_value=shown,
             ui_emit_value=True, ui_map_options=True,
             ui_dense=True, ui_borderless=True,
             ui_class=cb.legend_comp_select,
+            # room for the names of quantities
+            ui_style=computed(lambda: "max-width: 92px;" if field_part.quantities.value else ""),
         )
-        select.on_update_model_value(lambda e: setattr(shown, "value", str(e.value)))
-        return Div(norm, select, ui_class=cb.legend_comp)
+        select.on_update_model_value(lambda e: setattr(shown, "value", e.value))
+        return Div(select, ui_class=cb.legend_comp)
 
     @staticmethod
     def _fmt(v, span=0.0):

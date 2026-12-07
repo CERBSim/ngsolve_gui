@@ -8,7 +8,9 @@ from ..part import Part, has_role
 class Field(Part):
     """``data`` is set by a source (``set_data``); layers drawing the field
     build from it. ``vectors`` is the field as 3D vectors if it is a vector
-    field of the mesh dimension, else None. ``component`` -1 is the norm."""
+    field of the mesh dimension, else None. ``component`` -1 is the norm.
+    ``quantities`` are names of scalars derived from the field the source
+    offers, it shows the chosen ``quantity`` (None: the field) as ``data``."""
 
     key = "field"
     requires = ("mesh",)
@@ -18,6 +20,8 @@ class Field(Part):
         self.data = Observable(None, "field_data")
         self.vectors = Observable(None, "field_vectors")
         self.component = Observable(-1, "field_component")
+        self.quantities = Observable((), "field_quantities")
+        self.quantity = Observable(None, "field_quantity")
 
     def attach(self, view):
         super().attach(view)
@@ -43,15 +47,19 @@ class Field(Part):
         data = self.data.value
         return data.component_labels if data is not None else []
 
+    def _shown_component(self):
+        # a derived quantity is a signed scalar, its norm would drop the sign
+        return 0 if self.quantity.value is not None else self.component.value
+
     def prepare(self, renderers):
-        component = self.component.value
+        component = self._shown_component()
         if component != -1:
             for r in renderers:
                 if has_role(r, "component"):
                     r.gpu_objects.settings.component = component
 
     def _push_component(self):
-        component = self.component.value
+        component = self._shown_component()
         for r in self.view.with_role("component"):
             r.set_component(component)
         self.view.render()

@@ -118,6 +118,34 @@ def test_function_retarget_changes_bindings_without_remount():
     assert view.part("surface").renderer is not surface
 
 
+@standalone_app_test
+def test_function_derived_quantities():
+    import numpy as np
+    from ngsolve import CF, Mesh, unit_cube, x, y, z
+
+    from ngsolve_gui.app_data import AppData
+    from ngsolve_gui.function import FunctionComponent
+
+    mesh = Mesh(unit_cube.GenerateMesh(maxh=0.5))
+    app_data = AppData()
+    tensor = CF((x, y, 0, y, y, 0, 0, 0, z), dims=(3, 3))
+    tab = app_data.add_tab("t", FunctionComponent, {"obj": tensor, "mesh": mesh}, app_data)
+    mount(tab)
+    field = tab.view.part("field")
+    assert "von Mises" in field.quantities.value and field.labels[1] == "xy"
+    p = (0.3, 0.8, 0.5)
+    lam = np.linalg.eigvalsh(np.array([[p[0], p[1], 0], [p[1], p[1], 0], [0, 0, p[2]]]))
+    for name, value in (("λ max", lam[2]), ("λ mid", lam[1]), ("λ min", lam[0]),
+                        ("max shear", (lam[2] - lam[0]) / 2),
+                        ("von Mises", np.sqrt(((lam[0] - lam[1]) ** 2 + (lam[1] - lam[2]) ** 2
+                                               + (lam[2] - lam[0]) ** 2) / 2))):
+        field.quantity.value = name
+        assert abs(float(field.evaluate(p)) - value) < 1e-3
+    # another function drops the quantity
+    tab.set_cf(x)
+    assert field.quantities.value == () and field.quantity.value is None and field.dim == 1
+
+
 def _changed(value):
     if isinstance(value, bool):
         return not value
