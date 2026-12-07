@@ -22,7 +22,8 @@ class Entry:
     names as ``members`` (``solver.a``, ``solver.gfus[0]``), they have it as
     ``parent``. ``parts`` are ``(suffix, step)`` of objects that are part of
     this one (the components of a grid function or product space): they
-    become its members and count as this object."""
+    become its members and count as this object. ``operators`` are names of
+    derived functions that can be drawn instead (``grad`` of a function)."""
 
     name: str
     kind: str
@@ -38,6 +39,7 @@ class Entry:
     parent: str | None = None
     parts: tuple = ()
     container: bool = False
+    operators: tuple = ()
 
 
 _inspectors = []

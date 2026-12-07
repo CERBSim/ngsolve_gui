@@ -92,3 +92,20 @@ def test_python_objects_list_their_members():
     _, _, rows = ws.memory_report()
     assert [r[0] for r in rows] == ["mesh", "solver"]
     assert rows[1][2] == solver.gf.vec.size * 8 + ws.memory("solver.fes.components[0]")[0]
+
+
+def test_function_operators():
+    import ngsolve as ngs
+
+    from ngsolve_gui.workspace.ngsolve import _operators, apply_operator
+
+    mesh = ngs.Mesh(ngs.unit_cube.GenerateMesh(maxh=0.5))
+    gfs = {t: ngs.GridFunction(s(mesh, order=2)) for t, s in
+           (("h1", ngs.H1), ("hcurl", ngs.HCurl), ("facet", ngs.FacetFESpace))}
+    assert _operators(gfs["h1"]) == ("grad", "hesse")
+    assert _operators(gfs["hcurl"])[0] == "curl"
+    assert _operators(gfs["facet"]) == ()
+    # drawn on a boundary face, the gradient keeps its normal component
+    u = gfs["h1"]
+    u.Set(ngs.y)
+    assert abs(apply_operator(u, "grad")(mesh(0.5, 0, 0.5, ngs.BND))[1] - 1) < 1e-8

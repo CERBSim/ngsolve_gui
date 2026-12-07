@@ -12,10 +12,10 @@ _CHIP = ("display: inline-block; padding: 0 6px; margin: 2px 4px 0 0; cursor: de
 
 
 class Explorer(Div):
-    """``on_draw(name, mesh=None, title=None)`` opens a view of an object (on
-    the mesh or region ``mesh``), ``on_highlight(name, region)`` highlights a region
-    of a mesh in the current view (None clears). Folded, the workspace is
-    not scanned."""
+    """``on_draw(name, mesh=None, title=None, op=None)`` opens a view of an
+    object or its operator ``op`` (on the mesh or region ``mesh``),
+    ``on_highlight(name, region)`` highlights a region of a mesh in the
+    current view (None clears). Folded, the workspace is not scanned."""
 
     def __init__(self, workspace, query, on_draw, on_highlight):
         self._on_draw, self._on_highlight = on_draw, on_highlight
@@ -132,21 +132,40 @@ class Explorer(Div):
             default = before[-1] if before else (fits[0] if fits else None)
             return tuple([default] + [n for n in fits if n != default]) if fits else ()
 
+        def choice(options, label):
+            """The chosen option (the first if none or no longer offered) and
+            a factory of selects for it."""
+            chosen = Observable(None, label)
+            value = computed(lambda: chosen.value if chosen.value in options.value
+                             else (options.value[0] if options.value else None))
+
+            def select():
+                s = QSelect(ui_options=options, ui_model_value=value, ui_dense=True,
+                            ui_options_dense=True, ui_borderless=True,
+                            ui_style="min-width: 70px; font-size: 12px;")
+                s.on_update_model_value(lambda e: setattr(chosen, "value", e.value))
+                return s
+            return value, select
+
         options = computed(targets)
-        chosen = Observable(None, "draw_on_target")
-        target = computed(lambda: chosen.value if chosen.value in options.value
-                          else (options.value[0] if options.value else None))
-        select = QSelect(ui_options=options, ui_model_value=target, ui_dense=True,
-                         ui_options_dense=True, ui_borderless=True,
-                         ui_style="min-width: 70px; font-size: 12px;")
-        select.on_update_model_value(lambda e: setattr(chosen, "value", e.value))
+        target, target_select = choice(options, "draw_on_target")
+        operators = computed(lambda: ("value",) + entry.value.operators)
+        operator, operator_select = choice(operators, "draw_operator")
 
-        def draw_on_target():
-            mesh = target.value
-            self._on_draw(name, mesh, name if mesh == options.value[0] else f"{name} on {mesh}")
+        def op_select():
+            return Show(computed(lambda: len(operators.value) > 1), operator_select)
 
-        draw_on = Div(btn("Draw on", "Open a view on the chosen mesh or region", draw_on_target),
-                      select, ui_class="row items-center no-wrap " + str(cb.gap_xs))
+        def draw(mesh=None):
+            op = None if operator.value == "value" else operator.value
+            title = f"{op}({name})" if op else name
+            if mesh is not None and mesh != options.value[0]:
+                title += f" on {mesh}"
+            self._on_draw(name, mesh, title, op)
+
+        row_cls = "row items-center no-wrap " + str(cb.gap_xs)
+        draw_on = Div(op_select(), btn("Draw on", "Open a view on the chosen mesh or region",
+                                       lambda: draw(target.value)), target_select(),
+                      ui_class=row_cls)
 
         memory = () if self._workspace.part_of(name) else tuple(
             (label, format_bytes(n), None) for label, n
@@ -159,8 +178,8 @@ class Explorer(Div):
             regions("material", "Materials"),
             regions("boundary", "Boundaries"),
             Show(computed(lambda: entry.value.on_mesh and bool(options.value)), lambda: draw_on,
-                 otherwise=lambda: Show(computed(lambda: entry.value.drawable), lambda: btn(
-                     "Draw", "Open a view", lambda: self._on_draw(name)))),
+                 otherwise=lambda: Show(computed(lambda: entry.value.drawable), lambda: Div(
+                     op_select(), btn("Draw", "Open a view", draw), ui_class=row_cls))),
             ui_style="padding: 4px 0 4px 22px; font-size: 12px;",
         )
 

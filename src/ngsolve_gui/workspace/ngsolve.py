@@ -41,6 +41,36 @@ def _fes(name, fes):
     return Entry(name, "Space", "mdi-shape-outline", details, parts=parts)
 
 
+_DERIVATIVES = {"curl": ngs.curl, "div": ngs.div, "grad": ngs.grad}
+# evaluate pointwise but are traces or for forms only
+_NOT_DRAWN = ("dual", "boundary", "normal", "tangential", "component", "_old")
+
+
+def apply_operator(gf, op):
+    """Evaluated from the volume also on boundary elements, where ngsolve
+    gives the surface operator (the tangential gradient)."""
+    cf = _DERIVATIVES[op](gf) if op in _DERIVATIVES else gf.Operator(op)
+    return ngs.BoundaryFromVolumeCF(cf)
+
+
+def _operators(gf):
+    """Operators of ``gf`` that evaluate in the volume, the derivatives first."""
+    mesh = gf.space.mesh
+    el = mesh[ngs.ElementId(ngs.VOL, 0)]
+    pnts = [mesh[v].point for v in el.vertices]
+    mip = mesh(*(sum(c) / len(pnts) for c in zip(*pnts)))
+    names = list(_DERIVATIVES) + [o for o in gf.Operators() if o.lower() not in _DERIVATIVES
+                                  and not any(n in o for n in _NOT_DRAWN)]
+    ops = []
+    for op in names:
+        try:
+            apply_operator(gf, op)(mip)
+        except Exception:
+            continue
+        ops.append(op)
+    return tuple(ops)
+
+
 def _gf(name, gf):
     fes = gf.space
     details = (("space", _space(fes), fes), ("mesh", f"{fes.mesh.dim}D mesh", fes.mesh),
@@ -51,7 +81,8 @@ def _gf(name, gf):
     if len(gf.vecs) > 1:
         details += (("multidim", len(gf.vecs)),)
     return Entry(name, "GridFunction", "mdi-function-variant", details, drawable=True,
-                 on_mesh=True, mesh_id=id(fes.mesh), parts=_components(len(gf.components)))
+                 on_mesh=True, mesh_id=id(fes.mesh), parts=_components(len(gf.components)),
+                 operators=_operators(gf) if fes.mesh.ne else ())
 
 
 def _bf(name, bf):

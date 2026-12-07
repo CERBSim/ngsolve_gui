@@ -324,12 +324,19 @@ class NGSolveGui(App):
                 comp.sync_camera()
             self.kb.set_component(comp)
 
-    def _draw_object(self, name, mesh=None, title=None):
+    def _draw_object(self, name, mesh=None, title=None, op=None):
         import ngsolve
+
+        from .workspace.ngsolve import apply_operator
 
         obj = self.workspace.get(name)
         if obj is None:
             return
+        if op is not None:
+            gf, obj = obj, apply_operator(obj, op)
+            if mesh is None:
+                ngsolve.Draw(obj, gf.space.mesh, name=title)
+                return
         if mesh is None:
             ngsolve.Draw(obj, name=title or name)
         elif (on := self.workspace.get(mesh)) is not None:
