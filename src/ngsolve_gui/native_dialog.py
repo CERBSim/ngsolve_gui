@@ -19,6 +19,7 @@ DEFAULT_FILTERS = [
     ("All Files", "*"),
     ("Mesh Files", "*.vol *.vol.gz"),
     ("Geometry Files", "*.step *.iges *.stp *.brep"),
+    ("DXF Files (planex)", "*.dxf"),
     ("Python Files", "*.py"),
 ]
 

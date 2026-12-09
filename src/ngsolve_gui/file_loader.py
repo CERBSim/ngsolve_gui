@@ -50,6 +50,22 @@ import ngsolve
 {var} = netgen.occ.OCCGeometry("{filename}")
 ngsolve.Draw({var}, name='{name}')""", "<ngsolve_gui:geometry>"
 
+    if ext == ".dxf":
+        import importlib.util
+        if importlib.util.find_spec("planex") is None:
+            raise ValueError("Loading .dxf files needs planex")
+        return f"""import netgen.occ
+import ngsolve
+import planex
+{var} = planex.FromDXF("{filename}")
+try:
+    {var} = planex.Face({var}).ToOCCFace()
+except Exception as e:
+    print("No face from the DXF wires, drawing the wires only:", e)
+    {var} = netgen.occ.Compound([w.ToOCCShape() for w in {var}])
+{var} = netgen.occ.OCCGeometry({var}, dim=2)
+ngsolve.Draw({var}, name='{name}')""", "<ngsolve_gui:dxf>"
+
     if ext == ".pkl":
         return f"""import netgen.occ
 import ngsolve, pickle
