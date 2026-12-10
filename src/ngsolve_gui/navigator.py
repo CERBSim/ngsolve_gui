@@ -1,5 +1,7 @@
 from ngapp.components import *
+from ngapp.drag_export import drag_export
 
+from .export import exporter
 from .view.core.widgets import on_cls
 
 from .cerbsim_style import (
@@ -149,6 +151,11 @@ class Navigator(Div):
             ui_dense=True,
             ui_class=nav_item,
         )
+        comp = self.app_data._components.get(tab.peek()["uid"])
+        export = exporter(comp.data.get("obj"), comp.data.get("mesh")) if comp is not None else None
+        if export is not None:
+            ext, write = export
+            drag_export(item, computed(lambda: tab.value["title"] + ext), write)
         item.on_click(lambda e=None: self.app_data.select(name))
         item.on("mousedown", lambda e: e.value.get("button") == 1
                 and self.app_data.delete_tab(name))

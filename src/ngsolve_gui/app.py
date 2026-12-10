@@ -21,6 +21,19 @@ from .workspace.explorer import Explorer
 from .workspace.ngsolve import region_marks
 
 
+_DROP_JS = """
+const hasFiles = (e) => e.dataTransfer && Array.from(e.dataTransfer.types).includes('Files');
+const old = window.__ngsolveGuiDrop;
+if (old) { document.removeEventListener('dragover', old.over); document.removeEventListener('drop', old.drop); }
+const h = window.__ngsolveGuiDrop = {
+  over: (e) => { if (hasFiles(e)) e.preventDefault(); },
+  drop: (e) => { if (!hasFiles(e)) return; e.preventDefault(); cb(Array.from(e.dataTransfer.files)); },
+};
+document.addEventListener('dragover', h.over);
+document.addEventListener('drop', h.drop);
+"""
+
+
 class TabHost(Div):
     """One row per tab, only the current one shown. Rows stay mounted: a
     remount costs a websocket round trip, for a viewport a canvas teardown."""
@@ -261,6 +274,7 @@ class NGSolveGui(App):
         sync_default_viewport_clear()
         keybinding_styles.inject(self)
         self.on_load(self.__on_load)
+        self.on_mounted(self._install_drop)
 
         # -- Global keybindings (always active) --
         kb = self.kb
@@ -376,20 +390,34 @@ class NGSolveGui(App):
         file's content and name (never a real path), so materialise it in a temp
         dir keeping the original name (preserves multi-part suffixes like
         .vol.gz that the loader dispatches on)."""
-        import tempfile
-
         try:
             handles = self.js.showOpenFilePicker({"multiple": False})
         except Exception:
             return None
         if not handles:
             return None
-        js_file = handles[0].getFile()
+        return self._save_to_temp(handles[0].getFile())
+
+    @staticmethod
+    def _save_to_temp(js_file):
+        import tempfile
+
         tmpdir = tempfile.mkdtemp(prefix="ngsolve_gui_")
         file_path = os.path.join(tmpdir, js_file.name)
         with open(file_path, "wb") as f:
             f.write(js_file.arrayBuffer())
         return file_path
+
+    def _install_drop(self):
+        import webgpu.platform as pl
+
+        self._drop_proxy = pl.create_proxy(self._on_drop, True)
+        self.js.Function("cb", _DROP_JS)(self._drop_proxy)
+
+    def _on_drop(self, files):
+        # like the browser picker, a drop gives content and name, never the path
+        for js_file in files:
+            self._load_with_status(self._save_to_temp(js_file))
 
     def _load_with_status(self, filename):
         if not filename:

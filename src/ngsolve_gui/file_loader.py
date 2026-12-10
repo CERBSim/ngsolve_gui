@@ -74,7 +74,10 @@ import netgen.occ
 if isinstance({var}, netgen.occ.TopoDS_Shape):
     {var} = netgen.occ.OCCGeometry({var})
 print("Loaded object of type", type({var}))
-ngsolve.Draw({var}, name='{name}')""", "<ngsolve_gui:pickle>"
+if isinstance({var}, tuple):
+    ngsolve.Draw(*{var}, name='{name}')
+else:
+    ngsolve.Draw({var}, name='{name}')""", "<ngsolve_gui:pickle>"
 
     if ext == ".py":
         import tokenize
