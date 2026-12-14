@@ -321,7 +321,7 @@ class ViewTab(PropertyPanelMixin, Div):
             import plotly.graph_objects as go
         except Exception:
             return
-        fig = go.Figure(go.Scatter(x=xs, y=ys, mode="lines", line=dict(color="#2f6fe5", width=2)))
+        fig = go.Figure(go.Scatter(x=xs, y=ys, mode="lines", line=dict(color=cb.accent_hex(), width=2)))
         fig.update_layout(
             title=f"Line probe — {self.title}",
             xaxis_title="arc length", yaxis_title="value",

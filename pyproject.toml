@@ -7,7 +7,7 @@ name = "ngsolve_gui"
 dynamic = ["version"]
 dependencies = [
     "ngapp>=0.4.2",
-    "cerbsim_ngapp_style>=0.1.2",
+    "cerbsim_ngapp_style>=0.2.0",
     "ngsolve_webgpu>=0.6.4",
     "webgpu>=1.8.2",
     "ngsolve",
