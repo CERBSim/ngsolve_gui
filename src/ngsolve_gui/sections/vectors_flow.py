@@ -31,9 +31,11 @@ class VectorsFlowSection(Section):
         has_clip = part("clip_vectors").applies()
 
         # -- Header target toggles: where to draw the arrows (surface / clip). --
-        head_actions = [
-            Chip("Surface", "mdi-grid", part("surface_vectors").visible, small=True)
-        ]
+        head_actions = []
+        if part("surface_vectors").applies():
+            head_actions.append(
+                Chip("Surface", "mdi-grid", part("surface_vectors").visible, small=True)
+            )
         if has_clip:
             head_actions.append(
                 Chip("Clip", "mdi-box-cutter", part("clip_vectors").visible, small=True)

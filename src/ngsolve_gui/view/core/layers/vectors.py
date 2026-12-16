@@ -1,6 +1,6 @@
 """Vector glyphs and line integral convolution of a vector field."""
 
-from ngapp.components import untracked
+from ngapp.components import Observable, untracked
 from ngsolve_webgpu.lic import ClippingLIC, SurfaceLIC
 from ngsolve_webgpu.vectors import ClippingVectors, SurfaceVectors
 
@@ -52,14 +52,23 @@ class _FieldLayer(Layer):
     def __init__(self, visible=False):
         super().__init__()
         self.visible = self.observable(self.visible_key, visible)
+        # renderers are created on first show and then kept
+        self._shown = Observable(visible, "shown")
 
     def attach(self, view):
         super().attach(view)
         self.context = view.part("mesh")
         self.field = view.part("field")
         self.colormap = view.part("colormap")
+        self.effect(self._mark_shown)
+
+    def _mark_shown(self):
+        if self.visible.value:
+            self._shown.value = True
 
     def build(self):
+        if not self._shown.value:
+            return []
         self.context.revision.value
         clipping = self.view.clipping
         data = self.data()

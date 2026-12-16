@@ -233,24 +233,26 @@ class BoundaryMarks(Layer):
             self.renderer.set_colors(self._colors())
 
 
-class Edges(Layer):
-    """The 1D elements as lines of a given thickness (geometry edges)."""
+class Edges(MeshLayer):
+    """The 1D elements as lines: region outlines in 2D, geometry edges in 3D."""
 
     key = "edges"
     order = 25
-    requires = ("mesh",)
+    visible_key = "edges_visible"
+    visible_default = False
+    show_key = "o"
+    label = "outline"
 
-    def __init__(self, thickness=None):
-        super().__init__()
+    def __init__(self, visible=None, thickness=None):
+        super().__init__(visible)
         self.thickness = thickness
 
-    def attach(self, view):
-        super().attach(view)
-        self.context = view.part("mesh")
-
-    def build(self):
-        self.context.revision.value
-        r = MeshSegments(self.context.data.value, clipping=self.view.clipping)
+    def create(self, data, clipping):
+        r = MeshSegments(data, clipping=clipping)
         if self.thickness is not None:
             r.thickness = float(self.thickness)
-        return [r]
+        return r
+
+    def tools(self):
+        return [Tool(21, lambda: self.view.tool_button(
+            "mdi-vector-square", "Outline  ·  s o", self.visible.toggle, active=self.visible))]

@@ -6,6 +6,11 @@ import traceback
 import ngsolve as ngs
 from ngapp.components import Observable, untracked
 from ngsolve_webgpu.cf import FieldLines
+
+try:
+    from ngsolve_webgpu.cf import FieldLinesCPU
+except ImportError:  # ngsolve_webgpu <= 0.6.4: FieldLines is the CPU tracer
+    FieldLinesCPU = FieldLines
 from ngsolve_webgpu.contact import ContactPairs
 from ngsolve_webgpu.facet_cf import FacetCFRenderer, FacetCFRenderer3D, FacetFunctionData
 from webgpu.renderer import MultipleRenderer
@@ -115,6 +120,7 @@ class FieldLinesLayer(_SourceLayer):
         self.thickness = self.observable("fieldlines_thickness", thickness or 0.0015,
                                          converter=float)
         self.direction = self.observable("fieldlines_direction", 0, converter=int)
+        self._generation = Observable(0, "fieldlines_generation")
 
     def applies(self):
         return self.field.vectors.value is not None
@@ -126,18 +132,15 @@ class FieldLinesLayer(_SourceLayer):
     def build(self):
         self.context.revision.value
         self.field.vectors.value
+        self._generation.value
         clipping = self.view.clipping
         with untracked():
-            return [FieldLines(self.source.vector_cf, self.source.region_or_mesh,
-                               colormap=self.colormap.colormap, clipping=clipping,
-                               **self.options())]
+            cls = FieldLines if self.context.dim == 3 else FieldLinesCPU
+            return [cls(self.source.vector_cf, self.source.region_or_mesh,
+                        colormap=self.colormap.colormap, clipping=clipping, **self.options())]
 
     def recalculate(self):
-        r = self.renderer
-        if r is not None:
-            r.fieldline_options.update(self.options())
-            r.set_needs_update()
-            self.view.render()
+        self._generation.value += 1
 
     def bindings(self):
         return [Binding("f", self.visible.toggle, "Toggle field lines", mode="s")]

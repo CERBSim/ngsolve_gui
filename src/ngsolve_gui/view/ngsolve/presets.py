@@ -71,8 +71,7 @@ def function_view(cf, region_or_mesh, undo=None, **draw):
     ]
     if draw.get("contact") is not None:
         parts.append(Contact(draw["contact"], region_or_mesh))
-    if edges:
-        parts.append(Edges(None if isinstance(edges, bool) else edges))
+    parts.append(Edges(thickness=None if isinstance(edges, bool) else edges))
     parts.append(Numbers(mesh.dim))
     return parts
 
@@ -96,7 +95,11 @@ def configure_function(view, draw):
     grid_size = _grid_size(draw.get("clipping_vectors")) or _grid_size(draw.get("surface_vectors"))
     if grid_size:
         part("vector_style").grid_size.value = grid_size
+    if "edges" in draw:
+        part("edges").visible.value = bool(draw["edges"])
     colormap = part("colormap")
+    if "colormap" in draw:
+        colormap.name.value = draw["colormap"]
     if any(k in draw for k in ("min", "max", "autoscale")):
         colormap.autoscale.value = draw.get("autoscale", not ("min" in draw or "max" in draw))
     if "min" in draw:
