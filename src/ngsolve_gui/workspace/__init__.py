@@ -163,7 +163,8 @@ class Workspace:
         self.shown.on_change(lambda v, _o: v and self._stale and self.refresh())
 
     def add_namespace(self, ns):
-        self._namespaces.append(ns)
+        """The names of the namespace added last win."""
+        self._namespaces = [n for n in self._namespaces if n is not ns] + [ns]
         self.refresh()
 
     def _objects(self):

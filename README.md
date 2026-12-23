@@ -37,6 +37,12 @@ ngsolve myfile.vol
 ngsolve script.py
 ```
 
+The console (`ctrl+j` or the button in the status bar) shows the output of the process,
+including C++ and subprocesses, and has an IPython shell in the namespace of the script. It
+opens by itself on an error of a script and when a script calls `input()`. The output is also
+copied to the terminal the GUI was started from. Use `ngsolve --terminal script.py` for the
+shell in that terminal instead.
+
 ngsolve.Draw and ngsolve.Redraw commands are automatically redirected to draw a new GUI item.
 
 ## Reuse

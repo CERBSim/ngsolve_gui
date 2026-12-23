@@ -7,7 +7,9 @@ from ngapp.components import *
 
 from .app_data import AppData
 from .controls import ControlBar
-from .file_loader import load_file
+from . import console
+from .console_panel import ConsolePanel
+from .file_loader import connect, load_file, start_console_shell
 from ngapp.keybindings import KeybindingManager, keybinding_styles
 from .navigator import Navigator
 from .property_panel import empty_property_panel
@@ -220,18 +222,34 @@ class NGSolveGui(App):
         self.tab_host = TabHost(app_data, app_data.component, lambda: [], ui_class=panel_full)
         self.tab_host.effect(self._activate)
         self.controls = ControlBar()
-        self.footer = StatusFooter(app_data, self.kb.mode)
+        # None without a console (tests, --terminal)
+        self.console = console.get()
+        console_visible = us.ref("console_visible", False)
+        self.footer = StatusFooter(
+            app_data, self.kb.mode, console_visible if self.console is not None else None)
 
         from .meshing_preview import install as _install_meshing_preview
 
         _install_meshing_preview(self)
+
+        center = Div(self.tab_host, ui_class=flex_fill)
+        if self.console is not None:
+            self.console.on_show = lambda: setattr(console_visible, "value", True)
+            center = self._splitter(
+                "console", 240, shown=False, limit=1000,
+                ui_horizontal=True,
+                ui_reverse=True,
+                ui_slots={"before": [center],
+                          "after": [ConsolePanel(self.console, console_visible)]},
+                ui_class=cb.body_inner,
+            )
 
         # Inner splitter: center | property panel (reverse so model = prop width)
         self._inner_splitter = self._splitter(
             "prop", 280,
             ui_reverse=True,
             ui_slots={
-                "before": [Div(self.tab_host, ui_class=flex_fill)],
+                "before": [center],
                 "after": [self.property_host],
             },
             ui_class=cb.body_inner,
@@ -282,6 +300,9 @@ class NGSolveGui(App):
         kb.add("ctrl+b", us.ref("nav_visible", True).toggle, "Toggle navigator", "Panels")
         kb.add("ctrl+alt+b", us.ref("prop_visible", True).toggle,
                "Toggle property panel", "Panels")
+        if self.console is not None:
+            kb.add("ctrl+j", console_visible.toggle, "Toggle console", "Panels",
+                   prevent_default=True)
         for i in range(1, 10):
             kb.add(
                 str(i),
@@ -296,22 +317,28 @@ class NGSolveGui(App):
         elif isinstance(filename, list):
             for f in filename:
                 self._load_with_status(f)
+        if self.console is not None:
+            connect(self)
+            try:
+                start_console_shell({"__name__": "__main__"})
+            except ImportError:
+                print("IPython is not installed, the console shows output only.")
 
     @property
     def active_component(self):
         return self.app_data.active_component
 
-    def _splitter(self, key, width, **kwargs):
+    def _splitter(self, key, width, shown=True, limit=500, **kwargs):
         """A side panel splitter: the width is a user setting, a hidden panel
         has width 0 and cannot be dragged open."""
-        visible = us.ref(f"{key}_visible", True)
+        visible = us.ref(f"{key}_visible", shown)
         width = us.ref(f"{key}_width", width)
         split = Observable(width.value if visible.value else 0, f"{key}_split")
         visible.on_change(lambda v, _o: setattr(split, "value", width.value if v else 0))
         splitter = QSplitter(
             ui_model_value=split,
             ui_unit="px",
-            ui_limits=computed(lambda: [0, 500] if visible.value else [0, 0]),
+            ui_limits=computed(lambda: [0, limit] if visible.value else [0, 0]),
             ui_emit_immediately=True,
             **kwargs,
         )

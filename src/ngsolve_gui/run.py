@@ -46,6 +46,11 @@ def main():
         "--no-browser", action="store_true", help="Don't start a browser window"
     )
     parser.add_argument(
+        "--terminal",
+        action="store_true",
+        help="Output and IPython shell in this terminal instead of the console of the GUI",
+    )
+    parser.add_argument(
         "-m",
         dest="module",
         metavar="MODULE",
@@ -62,6 +67,10 @@ def main():
     )
     # get absolute path of file from command line
     args = parser.parse_args()
+    if not args.terminal:
+        from . import console
+
+        console.install()
     app_args = {}
     if args.filename:
         app_args["filename"] = [Path(f).resolve() for f in args.filename]

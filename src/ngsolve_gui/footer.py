@@ -45,7 +45,7 @@ class StatusFooter(Div):
     """The poll thread only writes ``_task``/``_status``/``_percent``; stats
     follow the current tab, the mode follows the key binding manager."""
 
-    def __init__(self, app_data, mode):
+    def __init__(self, app_data, mode, console_visible=None):
         self.app_data = app_data
         self._busy = Observable(False, "status_busy")
         self._status = Observable("", "status_text")
@@ -87,6 +87,13 @@ class StatusFooter(Div):
             ui_hidden=computed(lambda: not mode.value),
         )
 
+        console_section = []
+        if console_visible is not None:
+            btn = QBtn(QTooltip("Toggle console  ·  ctrl+j"), ui_label="Console",
+                       ui_icon="mdi-console", ui_flat=True, ui_dense=True, ui_no_caps=True,
+                       ui_size="sm", ui_padding="0 var(--sp-3)")
+            console_section = [btn.on_click(lambda: console_visible.toggle())]
+
         # Polling state (mirrors the old floating status pill).
         self._thread = None
         self._thread_name = ""
@@ -99,7 +106,10 @@ class StatusFooter(Div):
             Div(For(computed(self._stats), self._stat), ui_class="row items-center no-wrap"),
             Div(ui_class=status_spacer),
             mode_section,
+            *console_section,
             ui_class=statusbar,
+            # the "powered by" link of the ngapp page floats over the right end
+            ui_style="padding-right: 212px;",  # style: ok
         )
 
     # -- active object -------------------------------------------------

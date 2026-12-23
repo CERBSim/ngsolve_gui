@@ -12,6 +12,7 @@ import ngsolve as ngs
 os.environ.setdefault("MPLBACKEND", "Agg")
 
 from .app_data import AppData
+from . import console
 from .registry import get_component_info
 from .view.core.backends import view_target
 from .workspace import identifier
@@ -211,10 +212,63 @@ def _progress_patch_stdout(raw: bool = True):
         proxy.close()
 
 
+def _exec_script(code: str, script_globals: dict, finish):
+    """Run the script and call ``finish``; a canceled run ends silently."""
+    try:
+        try:
+            exec(code, script_globals)
+        except (SystemExit, KeyboardInterrupt):
+            pass
+        except Exception:
+            if not getattr(threading.current_thread(), "canceled", False):
+                import traceback
+
+                traceback.print_exc()
+                if console.get() is not None:
+                    console.get().show()
+        finally:
+            finish()
+    except KeyboardInterrupt:
+        # the interrupt of a cancel can arrive after the script has ended
+        finish()
+
+
+def start_console_shell(namespace):
+    """The shell of the GUI console works in ``namespace``, if none runs yet."""
+    cons = console.get()
+    cons.start_shell(
+        namespace, lambda: _workspace is not None and _workspace.refresh())
+    if _workspace is not None:
+        _workspace.add_namespace(cons.shell.user_ns)
+
+
+def _launch_with_console(code, script_globals, done_event):
+    def finish():
+        shell = console.get().shell
+        if shell is not None and shell.user_ns is not script_globals:
+            shell.user_ns.update(script_globals)
+            if _workspace is not None:
+                _workspace.add_namespace(shell.user_ns)
+        done_event.set()
+
+    def run_script():
+        _lower_thread_priority()
+        _force_headless_matplotlib()
+        _exec_script(code, script_globals, finish)
+
+    start_console_shell(script_globals)
+    worker = threading.Thread(target=run_script, name="PythonRunner", daemon=True)
+    worker.start()
+    return worker
+
+
 def _launch_interactive_shell(
     code: str, script_globals: dict, app, done_event: threading.Event
 ) -> threading.Thread:
     """Start IPython in a background thread; clean up terminal on exit."""
+    if console.get() is not None:
+        return _launch_with_console(code, script_globals, done_event)
+
     import sys
     import termios
 
@@ -231,21 +285,15 @@ def _launch_interactive_shell(
     # a page reload creates a new app that runs the script again: keep one shell
     reuse = _shell_thread is not None and _shell_thread.is_alive()
 
+    def finish():
+        if reuse and _shell is not None:
+            _shell.user_ns.update(script_globals)
+        done_event.set()
+
     def run_script():
         _lower_thread_priority()
         _force_headless_matplotlib()
-        try:
-            exec(code, script_globals)
-        except (SystemExit, KeyboardInterrupt):
-            pass
-        except Exception:
-            import traceback
-
-            traceback.print_exc()
-        finally:
-            if reuse and _shell is not None:
-                _shell.user_ns.update(script_globals)
-            done_event.set()
+        _exec_script(code, script_globals, finish)
 
     worker = threading.Thread(target=run_script, name="PythonRunner", daemon=True)
     worker.start()
@@ -334,12 +382,7 @@ def _run_script(
         def _run_and_signal():
             _lower_thread_priority()
             _force_headless_matplotlib()
-            try:
-                exec(code, script_globals)
-            except (SystemExit, KeyboardInterrupt):
-                pass
-            finally:
-                done_event.set()
+            _exec_script(code, script_globals, done_event.set)
 
         thread = threading.Thread(
             target=_run_and_signal, name="PythonRunner", daemon=True
@@ -397,6 +440,14 @@ def register_file_loader(loader: Callable[[str, Any], bool]):
     _custom_loaders.append(loader)
 
 
+def connect(app):
+    """Draw and Redraw of scripts and the shell go to ``app``."""
+    global _appdata, _redraw_func, _workspace
+    _appdata = app.app_data
+    _workspace = app.app_data.workspace
+    _redraw_func = app.redraw
+
+
 def load_file(filename, app):
     """
     Load a file and store its content in the provided AppData instance.
@@ -405,10 +456,7 @@ def load_file(filename, app):
     :param app: The running application instance providing app data and redraw hooks.
     :return: ``(thread, done_event)`` tuple, or ``None`` if no loading was started.
     """
-    global _appdata, _redraw_func, _workspace
-    _appdata = app.app_data
-    _workspace = app.app_data.workspace
-    _redraw_func = app.redraw
+    connect(app)
     if filename is None:
         return None
 
