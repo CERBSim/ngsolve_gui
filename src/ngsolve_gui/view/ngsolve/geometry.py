@@ -171,8 +171,8 @@ class GeometryLayer(Layer):
             r.edges._select_active = sel.pick_edges.value
             r.vertices._select_active = sel.pick_vertices.value
             scene = untracked(lambda: self.view.scene)
-            if scene is not None and hasattr(scene, "_select_buffer_valid"):
-                scene._select_buffer_valid = False
+            if scene is not None:
+                scene.invalidate_select()
             self.view.render()
 
         for fn in (push_visible, push_alphas, push_selection, push_pick_modes):

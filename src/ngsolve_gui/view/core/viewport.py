@@ -283,9 +283,7 @@ class Viewport(Div):
         if scene.options.camera is not camera:
             self.set_camera(camera)
             return
-        if scene._render_mutex is not None:
-            with scene._render_mutex:
-                scene._select_buffer_valid = False
+        scene.invalidate_select()
         engine = getattr(scene, "_js_engine", None)
         if engine is None:
             scene.options.update_buffers()
