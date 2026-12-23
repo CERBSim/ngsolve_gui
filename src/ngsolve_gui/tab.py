@@ -156,6 +156,28 @@ class ViewTab(PropertyPanelMixin, Div):
     def dispose(self):
         self.view.dispose()
 
+    def prefetch(self, step):
+        """Compute the CPU data of the renderers (mesh and function values), each
+        object in a ``step``, so that showing the tab only uploads it."""
+        import time
+        from types import SimpleNamespace
+
+        from ngsolve_webgpu.cf import FunctionData
+        from ngsolve_webgpu.mesh import MeshData
+
+        found, todo = set(), list(self.view.renderers)
+        while todo:
+            obj = todo.pop()
+            if id(obj) in found:
+                continue
+            found.add(id(obj))
+            if isinstance(obj, (FunctionData, MeshData)):
+                if obj.needs_update:
+                    step(lambda obj=obj: obj.update(SimpleNamespace(timestamp=time.time())))
+                continue
+            todo += getattr(obj, "render_objects", [])
+            todo += [v for v in vars(obj).values() if isinstance(v, (FunctionData, MeshData))]
+
     @property
     def title(self):
         rec = self.app_data.get_tab(self.name)

@@ -6,6 +6,7 @@ from ngsolve_webgpu import *
 from webgpu.camera import Camera
 from ngapp.components import Observable, batch, computed, creating_ui
 from ngapp.state import default_scheduler
+from ngapp.utils import is_pyodide
 
 _uids = itertools.count(1)
 
@@ -32,7 +33,8 @@ class AppData:
     ``tabs`` holds the records (name, title, type, icon, uid); a tab drawn
     again under its name gets a new uid. ``shown`` follows ``active``, after
     a short delay for Draw calls, so a burst of them mounts only the last tab.
-    Components are built when first shown or used.
+    Components are built when first shown; while no script runs, the others
+    are built and their data computed in the background (``prefetch``).
     """
 
     def __init__(self):
@@ -44,6 +46,10 @@ class AppData:
         self._saved = {}        # uid -> saved data of a loaded tab, built when shown
         self._pending = {}      # uid -> (factory, data) of a drawn tab, built when shown
         self._build_lock = threading.RLock()
+        self._flags_lock = threading.Lock()
+        self._scripts = 0
+        self._prefetching = False
+        self._prefetch_again = False
         self._settings = {}     # settings of the tab under construction
         self._timer = None
         self._timer_lock = threading.Lock()
@@ -146,6 +152,8 @@ class AppData:
             self.tabs.value = tuple(tabs)
             self.active.value = name
         self._schedule_shown()
+        if not self._scripts:
+            self.prefetch()
         return TabHandle(self, rec["uid"])
 
     def delete_tab(self, name):
@@ -217,6 +225,60 @@ class AppData:
         with batch():
             self.tabs.value = tuple(recs)
             self.select(data.get("active"))
+
+    # -- background builds ------------------------------------------------
+
+    def script_started(self):
+        """No prefetch while a script runs, it would compete with it. Call
+        ``script_done`` with the Event set at its end (None: ended already)."""
+        with self._flags_lock:
+            self._scripts += 1
+
+    def script_done(self, done=None):
+        def finish():
+            if done is not None:
+                done.wait()
+            with self._flags_lock:
+                self._scripts -= 1
+            self.prefetch()
+        if done is None:
+            finish()
+        else:
+            threading.Thread(target=finish, daemon=True, name="script-watch").start()
+
+    def prefetch(self):
+        """Build the components of the tabs and compute their data in the
+        background, newest tab first, in steps that give way to scene builds.
+        Pyodide has no threads, there tabs are built when shown."""
+        if is_pyodide():
+            return
+        with self._flags_lock:
+            self._prefetch_again = True
+            if self._prefetching:
+                return
+            self._prefetching = True
+        threading.Thread(target=self._prefetch_loop, daemon=True, name="prefetch").start()
+
+    def _prefetch_loop(self):
+        from ngapp.components.visualization import run_when_idle
+
+        while True:
+            with self._flags_lock:
+                if not self._prefetch_again or self._scripts:
+                    self._prefetching = False
+                    return
+                self._prefetch_again = False
+            for rec in reversed(self.tabs.value):
+                if self._scripts or self._record(rec["name"]) is not rec:
+                    continue
+                try:
+                    comp = run_when_idle(lambda: self.component(rec["uid"]))
+                    if hasattr(comp, "prefetch"):
+                        comp.prefetch(run_when_idle)
+                except Exception:
+                    import traceback
+
+                    traceback.print_exc()
 
     # -- shared services --------------------------------------------------
 

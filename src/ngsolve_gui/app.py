@@ -423,7 +423,12 @@ class NGSolveGui(App):
         if not filename:
             return
         self.controls.clear()
-        result = load_file(filename, self)
+        self.app_data.script_started()
+        result = None
+        try:
+            result = load_file(filename, self)
+        finally:
+            self.app_data.script_done(result[1] if result else None)
         if result:
             thread, done_event = result
             name = os.path.basename(str(filename))

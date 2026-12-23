@@ -34,7 +34,9 @@ def test_new_scene_gets_the_input_handlers():
 
 
 @standalone_app_test
-def test_drawn_tabs_are_built_on_use():
+def test_drawn_tabs_are_built_on_use_and_after_the_script():
+    import time
+
     from ngsolve_gui.app_data import AppData
 
     built = []
@@ -45,11 +47,18 @@ def test_drawn_tabs_are_built_on_use():
             self.data = data
 
     app_data = AppData()
+    app_data.script_started()
     first = app_data.draw_tab("a", Tab, {"x": 1}, app_data)
     app_data.draw_tab("b", Tab, {"x": 2}, app_data)
     assert built == []
     assert app_data.get_save_data()["tabs"][0][1]["data"] == {"x": 1}
     assert first.data == {"x": 1} and built == ["a"]
+    app_data.script_done()
+    for _ in range(100):
+        if built == ["a", "b"]:
+            break
+        time.sleep(0.05)
+    assert built == ["a", "b"]
 
 
 def _imports(root):
