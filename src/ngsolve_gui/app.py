@@ -9,7 +9,7 @@ from .app_data import AppData
 from .controls import ControlBar
 from . import console
 from .console_panel import ConsolePanel
-from .file_loader import connect, load_file, start_console_shell
+from .file_loader import GEOMETRY_EXTENSIONS, connect, load_file, start_console_shell
 from ngapp.keybindings import KeybindingManager, keybinding_styles
 from .navigator import Navigator
 from .property_panel import empty_property_panel
@@ -19,6 +19,7 @@ from . import cerbsim_style as cb
 from .cerbsim_style import theme, kb_theme, flex_fill, panel_full
 from .system_monitor import SystemMonitor, available as system_monitor_available
 from .footer import StatusFooter
+from .load_card import LoadCard
 from .workspace.explorer import Explorer
 from .workspace.ngsolve import region_marks
 
@@ -232,7 +233,8 @@ class NGSolveGui(App):
 
         _install_meshing_preview(self)
 
-        center = Div(self.tab_host, ui_class=flex_fill)
+        center = Div(self.tab_host, LoadCard(self.footer),
+                     ui_class=f"{flex_fill} relative-position")
         if self.console is not None:
             self.console.on_show = lambda: setattr(console_visible, "value", True)
             center = self._splitter(
@@ -459,7 +461,8 @@ class NGSolveGui(App):
         if result:
             thread, done_event = result
             name = os.path.basename(str(filename))
-            self.footer.show(name, thread, done_event)
+            self.footer.show(name, thread, done_event,
+                             loading=name.lower().endswith(GEOMETRY_EXTENSIONS))
 
     def __on_before_save(self):
         self.storage.set("app_data", self.app_data.get_save_data(), use_pickle=True)

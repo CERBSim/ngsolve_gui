@@ -22,6 +22,8 @@ from .mesh import MeshComponent
 from .plot import PlotComponent
 from ngapp.components import Component
 
+GEOMETRY_EXTENSIONS = (".step", ".stp", ".iges", ".brep")
+
 _appdata: AppData
 _redraw_func: Callable | None = None
 _workspace = None
@@ -45,7 +47,7 @@ def _build_loader_snippet(filename: str, name: str) -> tuple[str, str]:
 {var} = ngsolve.Mesh('{filename}')
 ngsolve.Draw({var}, '{name}')""", "<ngsolve_gui:mesh>"
 
-    if ext in {".step", ".iges", ".stp", ".brep"}:
+    if ext in GEOMETRY_EXTENSIONS:
         return f"""import netgen.occ
 import ngsolve
 # the task manager of the main thread does not reach the script thread

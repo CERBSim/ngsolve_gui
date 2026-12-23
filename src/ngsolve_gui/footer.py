@@ -42,14 +42,18 @@ def _fmt(n):
 
 
 class StatusFooter(Div):
-    """The poll thread only writes ``_task``/``_status``/``_percent``; stats
+    """The poll thread only writes ``status``/``percent``/``loading``/``elapsed``; stats
     follow the current tab, the mode follows the key binding manager."""
 
     def __init__(self, app_data, mode, console_visible=None):
         self.app_data = app_data
         self._busy = Observable(False, "status_busy")
-        self._status = Observable("", "status_text")
-        self._percent = Observable(None, "status_percent")  # None: indeterminate
+        self.status = Observable("", "status_text")
+        self.percent = Observable(None, "status_percent")  # None: indeterminate
+        self.filename = Observable("", "status_filename")
+        # a geometry file is loaded and first displayed
+        self.loading = Observable(False, "status_loading")
+        self.elapsed = Observable(0, "status_elapsed")
 
         idle = Div(
             Div(ui_class=str(status_dot) + " " + str(status_dot_ready)),
@@ -57,7 +61,7 @@ class StatusFooter(Div):
             ui_class=str(status_chip) + " " + str(status_chip_ready),
             ui_hidden=self._busy,
         )
-        pct = self._percent
+        pct = self.percent
         bar_fill = Div(
             ui_class=computed(lambda: str(
                 status_fill_indeterminate if pct.value is None else status_fill)),
@@ -68,10 +72,10 @@ class StatusFooter(Div):
             ui_icon="mdi-close", ui_flat=True, ui_dense=True, ui_round=True,
             ui_size="xs", ui_padding="2px",
         )
-        cancel_btn.on_click(self._on_cancel)
+        cancel_btn.on_click(self.cancel)
         busy = Div(
             QSpinner(ui_color="primary", ui_size="14px"),
-            Div(self._status, ui_class=status_text_cls),
+            Div(self.status, ui_class=status_text_cls),
             Div(bar_fill, ui_class=status_track_inline),
             Div(computed(lambda: "" if pct.value is None else f"{pct.value:.0f}%"),
                 ui_class=str(mono) + " " + str(hint)),
@@ -168,18 +172,21 @@ class StatusFooter(Div):
         return []
 
     # -- run status (busy) ---------------------------------------------
-    def show(self, filename, thread, done_event):
-        """Enter the busy state and start polling netgen for live status."""
+    def show(self, filename, thread, done_event, loading=False):
+        """Enter the busy state and start polling netgen for live status.
+        ``loading``: a geometry file, shown in the load card as well."""
         self._generation += 1
         self._thread = thread
         self._done_event = done_event
         self._thread_name = thread.name if thread else ""
         self._task_label = None
         with batch():
-            self._status.value = f"Running {filename} …"
-            self._percent.value = None
+            self.status.value = f"Running {filename} …"
+            self.percent.value = None
+            self.filename.value = filename
+            self.loading.value = False
             self._busy.value = True
-        self._start_poll(self._generation)
+        self._start_poll(self._generation, loading)
 
     def set_task(self, label):
         """Set a high-level task label shown in preference to the kernel status
@@ -191,34 +198,47 @@ class StatusFooter(Div):
         self._thread = None
         self._done_event = None
         self._task_label = None
-        self._busy.value = False
+        with batch():
+            self.loading.value = False
+            self._busy.value = False
 
-    def _start_poll(self, gen):
+    def _start_poll(self, gen, loading):
         def poll():
             from netgen.libngpy._meshing import _GetStatus
 
+            start = time.monotonic()
+            was_idle = False
             while gen == self._generation:
                 time.sleep(0.3)
                 done_event = self._done_event
-                if done_event is None:
+                if done_event is None or gen != self._generation:
                     break
                 try:
                     status_text, percent = _GetStatus()
                 except Exception:
                     status_text, percent = "idle", 0.0
                 text = self._task_label or (status_text if status_text != "idle" else "")
-                if text:
-                    with batch():
-                        self._status.value = text
-                        self._percent.value = max(0.0, min(100.0, percent)) if percent > 0 else None
+                with batch():
+                    if text:
+                        self.status.value = text
+                        self.percent.value = max(0.0, min(100.0, percent)) if percent > 0 else None
+                    if loading and not done_event.is_set():
+                        self.loading.value = True
+                    self.elapsed.value = int(time.monotonic() - start)
                 if done_event.is_set():
+                    # the view triangulates the geometry after the script ended
+                    if self.loading.value and (text or not was_idle):
+                        was_idle = not text
+                        continue
                     self.hide()
                     break
 
         threading.Thread(target=poll, daemon=True, name="StatusPoll").start()
 
-    def _on_cancel(self):
+    def cancel(self):
         self._generation += 1
+        if self._thread:
+            self._thread.canceled = True
         try:
             from .view.ngsolve.preview import set_terminate
 
