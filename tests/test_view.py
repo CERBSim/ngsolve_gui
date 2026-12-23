@@ -33,6 +33,25 @@ def test_new_scene_gets_the_input_handlers():
     assert {"dblclick", "drag", "wheel"} <= set(view.scene.input_handler._callbacks)
 
 
+@standalone_app_test
+def test_drawn_tabs_are_built_on_use():
+    from ngsolve_gui.app_data import AppData
+
+    built = []
+
+    class Tab:
+        def __init__(self, name, data, app_data):
+            built.append(name)
+            self.data = data
+
+    app_data = AppData()
+    first = app_data.draw_tab("a", Tab, {"x": 1}, app_data)
+    app_data.draw_tab("b", Tab, {"x": 2}, app_data)
+    assert built == []
+    assert app_data.get_save_data()["tabs"][0][1]["data"] == {"x": 1}
+    assert first.data == {"x": 1} and built == ["a"]
+
+
 def _imports(root):
     """(path, absolute module) of every import below ``root``."""
     for path in root.rglob("*.py"):

@@ -359,7 +359,7 @@ def DrawImpl(
     the kind of tab: geometry, mesh, function, plot.
 
     Provide `mesh` for general coefficient functions; grid functions use their space
-    mesh automatically. The function returns the created component instance.
+    mesh automatically. Returns the tab; its component is built when first shown or used.
     """
     if _workspace is not None:
         _workspace.refresh()
@@ -373,7 +373,7 @@ def DrawImpl(
     if info is None:
         raise TypeError(f"Unsupported object type for Draw: {type(obj)}")
     kind, data["obj"] = found
-    return _appdata.add_tab(name or kind.title(), info["cls"], data, _appdata)
+    return _appdata.draw_tab(name or kind.title(), info["cls"], data, _appdata)
 
 
 def RedrawImpl(*args, **kwargs):

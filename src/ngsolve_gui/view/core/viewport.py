@@ -63,11 +63,13 @@ class Viewport(Div):
     The scene is drawn again whenever the renderers of a layer change; each
     draw creates a new webgpu scene, whose input handlers the parts register
     again in ``wire``. ``camera`` and ``clipping`` may be shared with other
-    viewports.
+    viewports. Scenes are built only while ``visible`` (an observable, default
+    always).
     """
 
-    def __init__(self, *, camera=None, clipping=None, defaults=None, state=None, **kwargs):
-        self.wgpu = WebgpuComponent()
+    def __init__(self, *, camera=None, clipping=None, defaults=None, state=None,
+                 visible=None, **kwargs):
+        self.wgpu = WebgpuComponent(visible=visible)
         self.wgpu.ui_class = "fit"
         self.camera = camera or Camera()
         self._clipping = Observable(clipping or Clipping(), "clipping")
@@ -221,9 +223,8 @@ class Viewport(Div):
         the time the canvas mounts.
         """
         def _apply(js):
-            scene = self.scene
-            canvas = getattr(scene, "canvas", None) if scene is not None else None
-            if canvas is None:
+            scene, canvas = self.scene, self.wgpu.canvas
+            if scene is None or canvas is None:
                 return
             key = "dark" if cb.is_dark(js) else "light"
             canvas.clear_color = Color(*cb.VIEWPORT_CLEAR[key], 1)

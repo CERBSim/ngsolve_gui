@@ -74,9 +74,12 @@ class ViewTab(PropertyPanelMixin, Div):
         # used instead of the shared plane while use_global_clipping is off
         self._local_clipping = Clipping()
 
+        current = app_data.current
         view = self.view = Viewport(
             camera=self.camera, clipping=self.clipping,
-            defaults=SettingsDefaults(usersettings), state=saved)
+            defaults=SettingsDefaults(usersettings), state=saved,
+            visible=computed(lambda: (c := current.value) is not None and c["name"] == name,
+                             "tab_visible"))
         self.picking = Picking(
             self._pick_result, lambda r: self._pick_info(r),
             always=self._picking_always_active, **self.pick_handlers())
