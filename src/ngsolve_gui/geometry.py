@@ -83,11 +83,6 @@ class GeometryComponent(ViewTab):
                     data = f.read()
         save_file_dialog(data, filename)
 
-    def draw(self):
-        scene = self.view.draw()
-        if scene is not None:
-            self.clipping.center = 0.5 * (scene.bounding_box[1] + scene.bounding_box[0])
-
     def pick_handlers(self):
         return {"on_select": lambda ev, kind: self.selection.hover(ev, kind),
                 "on_out": lambda ev: self.selection.out(ev),

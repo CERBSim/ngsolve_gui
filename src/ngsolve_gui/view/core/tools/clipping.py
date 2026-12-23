@@ -36,6 +36,8 @@ class ClippingTools(Part):
         return self.view.clipping
 
     def _push_enabled(self):
+        if self.enabled.value and self.clipping.mode == self.clipping.Mode.DISABLED:
+            self._center_on(self.view.scene)
         self.clipping.enable_clipping(self.enabled.value)
         self.view.render()
 
@@ -64,7 +66,7 @@ class ClippingTools(Part):
 
     def wire(self, scene):
         if self.clipping.mode == self.clipping.Mode.DISABLED:
-            self.clipping.center = 0.5 * (scene.bounding_box[1] + scene.bounding_box[0])
+            self._center_on(scene)
         scene.input_handler.on_dblclick(self._on_dblclick, ctrl=True)
         scene.input_handler.on_drag(self._on_drag, ctrl=True)
         scene.input_handler.on_wheel(self._on_wheel, ctrl=True)
@@ -97,6 +99,14 @@ class ClippingTools(Part):
         )
 
     # -- actions ----------------------------------------------------------
+
+    def _center_on(self, scene):
+        """Center a shared plane on this scene, unless it was placed by hand:
+        it was centered on whichever tab was drawn last."""
+        if scene is None or getattr(self.clipping, "_placed", False):
+            return
+        bb = scene.bounding_box
+        self.clipping.center = [float(0.5 * (bb[0][i] + bb[1][i])) for i in range(3)]
 
     def current_axis(self):
         n = [abs(self.clipping.normal[i]) for i in range(3)]
@@ -145,6 +155,7 @@ class ClippingTools(Part):
         clip.set_x_value(center[0])
         clip.set_y_value(center[1])
         clip.set_z_value(center[2])
+        clip._placed = False
         self.view.render()
 
     def apply_draw_option(self, clipping):
@@ -155,6 +166,7 @@ class ClippingTools(Part):
                 clip.normal = list(clipping["normal"])
             if "center" in clipping:
                 clip.center = list(clipping["center"])
+                clip._placed = True
             if "offset" in clipping:
                 clip.offset = clipping["offset"]
         if clipping:
@@ -170,6 +182,7 @@ class ClippingTools(Part):
         clip.set_x_value(float(p[0]))
         clip.set_y_value(float(p[1]))
         clip.set_z_value(float(p[2]))
+        clip._placed = True
         clip.set_offset(0)
         self.offset.value = 0.0
         self.view.render()
