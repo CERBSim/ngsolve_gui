@@ -40,7 +40,8 @@ class Curvature(Part):
         order = int(self.order.value) if self.enabled.value else 1
         if order == self.mesh.GetCurveOrder():
             return
-        self.mesh.Curve(order)
+        with ngs.TaskManager():
+            self.mesh.Curve(order)
         self.context.curve_order.value = order
         self.context.changed()
 

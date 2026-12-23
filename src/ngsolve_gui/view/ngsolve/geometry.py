@@ -395,7 +395,7 @@ class Meshing(Part):
         import ngsolve as ngs
         from .preview import get_terminate, set_terminate
 
-        geo = ngocc.OCCGeometry(self.context.geo.shape)
+        shape = self.context.geo.shape
         options = self.options()
         done = threading.Event()
 
@@ -405,6 +405,7 @@ class Meshing(Part):
             try:
                 set_terminate(False)
                 with ngs.TaskManager():
+                    geo = ngocc.OCCGeometry(shape)
                     geo.GenerateMesh(mesh=ng_mesh, **options)
             except Exception as e:
                 error = e

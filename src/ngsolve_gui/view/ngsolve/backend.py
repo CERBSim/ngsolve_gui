@@ -6,7 +6,8 @@ from netgen import occ
 
 def target(obj):
     if isinstance(obj, occ.TopoDS_Shape):
-        return "geometry", occ.OCCGeometry(obj)
+        with ngs.TaskManager():
+            return "geometry", occ.OCCGeometry(obj)
     if isinstance(obj, occ.OCCGeometry):
         return "geometry", obj
     if isinstance(obj, (ngs.Mesh, ngs.Region)):

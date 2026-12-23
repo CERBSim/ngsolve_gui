@@ -48,7 +48,9 @@ ngsolve.Draw({var}, '{name}')""", "<ngsolve_gui:mesh>"
     if ext in {".step", ".iges", ".stp", ".brep"}:
         return f"""import netgen.occ
 import ngsolve
-{var} = netgen.occ.OCCGeometry("{filename}")
+# the task manager of the main thread does not reach the script thread
+with ngsolve.TaskManager():
+    {var} = netgen.occ.OCCGeometry("{filename}")
 ngsolve.Draw({var}, name='{name}')""", "<ngsolve_gui:geometry>"
 
     if ext == ".dxf":
@@ -64,7 +66,8 @@ try:
 except Exception as e:
     print("No face from the DXF wires, drawing the wires only:", e)
     {var} = netgen.occ.Compound([w.ToOCCShape() for w in {var}])
-{var} = netgen.occ.OCCGeometry({var}, dim=2)
+with ngsolve.TaskManager():
+    {var} = netgen.occ.OCCGeometry({var}, dim=2)
 ngsolve.Draw({var}, name='{name}')""", "<ngsolve_gui:dxf>"
 
     if ext == ".pkl":
@@ -73,7 +76,8 @@ import ngsolve, pickle
 import netgen.occ
 {var} = pickle.load(open("{filename}", "rb"))
 if isinstance({var}, netgen.occ.TopoDS_Shape):
-    {var} = netgen.occ.OCCGeometry({var})
+    with ngsolve.TaskManager():
+        {var} = netgen.occ.OCCGeometry({var})
 print("Loaded object of type", type({var}))
 if isinstance({var}, tuple):
     ngsolve.Draw(*{var}, name='{name}')
