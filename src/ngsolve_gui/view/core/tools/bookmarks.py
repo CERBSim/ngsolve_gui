@@ -43,12 +43,12 @@ class Bookmarks(Part):
         return btn
 
     def save(self):
-        cam = self.view.scene.options.camera
+        cam = self.view.camera
         marks = self.marks.value
         self.marks.value = [*marks, (f"View {len(marks) + 1}", cam.transform.copy())]
 
     def recall(self, snap):
-        cam = self.view.scene.options.camera
+        cam = self.view.camera
         cam.transform = snap.copy()
         cam._notify_observers()   # push the new camera uniform (as reset() does)
         self.view.render()

@@ -6,6 +6,7 @@ from contextlib import contextmanager
 
 from ngapp.components import *
 from ngapp.observable import add_flush_hook, current_batch
+from ngapp.utils import is_pyodide
 from webgpu import Background
 from webgpu.camera import Camera
 from webgpu.clipping import Clipping
@@ -65,10 +66,23 @@ class Viewport(Div):
     again in ``wire``. ``camera`` and ``clipping`` may be shared with other
     viewports. Scenes are built only while ``visible`` (an observable, default
     always).
+
+    A ``deferred`` viewport draws nothing before ``start``, which computes the
+    data of the renderers: call it in a thread. It starts itself when mounted.
+    ``on_start`` runs between the first draw and the build of its scene.
     """
 
     def __init__(self, *, camera=None, clipping=None, defaults=None, state=None,
-                 visible=None, **kwargs):
+                 visible=None, deferred=False, on_start=None, **kwargs):
+        self._deferred = deferred
+        self._on_start = on_start
+        self._start_lock = threading.RLock()
+        self._disposed = False
+        if deferred:
+            self._ready = Observable(False, "ready")
+            shown = visible
+            visible = computed(
+                lambda: self._ready.value and (shown is None or shown.value), "ready_visible")
         self.wgpu = WebgpuComponent(visible=visible)
         self.wgpu.ui_class = "fit"
         self.camera = camera or Camera()
@@ -92,6 +106,8 @@ class Viewport(Div):
         # the canvas is created in the component's own "mounted" handler; ours
         # runs after it, so the canvas is ready when we set the clear color
         self.wgpu.on("mounted", lambda *a: self.apply_theme())
+        if deferred:
+            self.wgpu.on("mounted", lambda *a: self._start_mounted())
 
     @property
     def scene(self):
@@ -176,8 +192,36 @@ class Viewport(Div):
     def _scene_objects(self):
         return [r for layer in self._layers.value for r in layer.renderers.value]
 
+    def start(self):
+        """First draw of a deferred viewport (does nothing later on)."""
+        with self._start_lock:
+            if not self._deferred or self._disposed:
+                return
+            self._draw()
+            if self._on_start is not None:
+                self._on_start()
+            self._deferred = False
+            # changes made while the first draw was running
+            self.draw()
+            self._ready.value = True
+
+    def _start_mounted(self):
+        if not self._deferred:
+            return
+
+        def run():
+            self.start()
+            self.apply_theme()
+        if is_pyodide():
+            run()
+        else:
+            threading.Thread(target=run, daemon=True, name="first-draw").start()
+
     def draw(self):
         """Draw the renderers of the layers, unless they are drawn already."""
+        return None if self._deferred else self._draw()
+
+    def _draw(self):
         objects = self.scene_objects.value
         if not objects or self._hold:
             return None
@@ -196,6 +240,7 @@ class Viewport(Div):
         return scene
 
     def dispose(self):
+        self._disposed = True
         for part in self._parts.values():
             part.dispose()
 
@@ -244,6 +289,8 @@ class Viewport(Div):
     def set_view(self, plane):
         """Look onto a plane (``"xy"``, ``"xz"``, ``"yz"``); repeating the same
         view looks from the opposite side."""
+        if self.scene is None:
+            return
         last, flip = self._last_view
         flip = not flip if last == plane else False
         getattr(self.scene.options.camera, f"reset_{plane}")(flip=flip)
@@ -251,7 +298,7 @@ class Viewport(Div):
         self.render()
 
     def set_orthographic(self, value):
-        camera = self.scene.options.camera
+        camera = self.camera
         if camera.orthographic != value:
             camera.set_orthographic(value)
             self.render()

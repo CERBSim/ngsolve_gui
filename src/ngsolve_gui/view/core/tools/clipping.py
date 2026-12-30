@@ -38,6 +38,8 @@ class ClippingTools(Part):
     def _push_enabled(self):
         if self.enabled.value and self.clipping.mode == self.clipping.Mode.DISABLED:
             self._center_on(self.view.scene)
+            # enabled before the first scene: centered by the next one
+            self.clipping._center_pending = self.view.scene is None
         self.clipping.enable_clipping(self.enabled.value)
         self.view.render()
 
@@ -65,7 +67,9 @@ class ClippingTools(Part):
         ]
 
     def wire(self, scene):
-        if self.clipping.mode == self.clipping.Mode.DISABLED:
+        if getattr(self.clipping, "_center_pending", False) \
+                or self.clipping.mode == self.clipping.Mode.DISABLED:
+            self.clipping._center_pending = False
             self._center_on(scene)
         scene.input_handler.on_dblclick(self._on_dblclick, ctrl=True)
         scene.input_handler.on_drag(self._on_drag, ctrl=True)
@@ -150,12 +154,15 @@ class ClippingTools(Part):
         clip.set_nz_value(1.0)
         clip.set_offset(0)
         self.offset.value = 0.0
+        clip._placed = False
+        if self.view.scene is None:
+            clip._center_pending = True
+            return
         bb = self.view.scene.bounding_box
         center = [0.5 * (bb[0][i] + bb[1][i]) for i in range(3)]
         clip.set_x_value(center[0])
         clip.set_y_value(center[1])
         clip.set_z_value(center[2])
-        clip._placed = False
         self.view.render()
 
     def apply_draw_option(self, clipping):

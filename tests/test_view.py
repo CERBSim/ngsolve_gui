@@ -103,6 +103,7 @@ def test_mesh_view_rebuilds_once_and_keeps_regions():
     app_data = AppData()
     tab = app_data.add_tab("m", MeshComponent, {"obj": mesh}, app_data)
     mount(tab)
+    tab.ensure_drawn()
     view = tab.view
     view.part("regions").set_region_visible("left", False)
     draws = view.draws
@@ -133,6 +134,7 @@ def test_function_retarget_changes_bindings_without_remount():
     app_data = AppData()
     tab = app_data.add_tab("f", FunctionComponent, {"obj": x, "mesh": mesh}, app_data)
     fe = mount(tab)
+    tab.ensure_drawn()
     view, surface = tab.view, tab.view.part("surface").renderer
 
     def modes():
@@ -159,6 +161,7 @@ def test_function_derived_quantities():
     tensor = CF((x, y, 0, y, y, 0, 0, 0, z), dims=(3, 3))
     tab = app_data.add_tab("t", FunctionComponent, {"obj": tensor, "mesh": mesh}, app_data)
     mount(tab)
+    tab.ensure_drawn()
     field = tab.view.part("field")
     assert "von Mises" in field.quantities.value and field.labels[1] == "xy"
     p = (0.3, 0.8, 0.5)
@@ -202,6 +205,7 @@ def test_state_round_trip_per_preset():
         app_data = AppData()
         tab = app_data.add_tab("t", cls, data, app_data)
         mount(tab)
+        tab.ensure_drawn()
         state = tab.view.state()
         tab.view.load_state({k: _changed(v) for k, v in state.items()})
         saved = tab.saved_state()
@@ -212,4 +216,31 @@ def test_state_round_trip_per_preset():
         app_data._settings = saved
         restored = app_data.add_tab("t", cls, data, app_data)
         mount(restored)
+        restored.ensure_drawn()
         assert restored.saved_state() == saved, cls
+
+
+@standalone_app_test
+def test_tabs_draw_after_construction_and_fit_a_shared_camera():
+    import numpy as np
+    from netgen.occ import Box, OCCGeometry, Pnt
+
+    from ngsolve_gui.app_data import AppData
+    from ngsolve_gui.geometry import GeometryComponent
+
+    geo = OCCGeometry(Box(Pnt(0, 0, 0), Pnt(5, 1, 1)))
+    app_data = AppData()
+    app_data.script_started()   # no prefetch
+    first, second = (app_data.add_tab(n, GeometryComponent, data, app_data) for n, data in
+                     (("a", {"obj": geo}), ("b", {"obj": geo, "clipping": True})))
+    assert first.camera is second.camera and first.scene is None
+    assert first.view.part("geometry").renderer._vis_data is None
+    # keys pressed before the first scene
+    first.view.part("clipping").enabled.value = True
+    first.view.set_view("xy")
+    second.ensure_drawn()   # the tab built last is shown first
+    assert not np.allclose(second.camera.transform.mat, np.identity(4))
+    assert np.allclose(second.clipping.center, [2.5, 0.5, 0.5])
+    fitted = second.camera.transform.mat.copy()
+    first.ensure_drawn()
+    assert first.scene is not None and np.allclose(first.camera.transform.mat, fitted)

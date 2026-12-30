@@ -286,23 +286,21 @@ class AppData:
         """Camera shared by all views of the same mesh/geometry.
 
         *group* is the object identifying the sharing group (a geometry, or a
-        mesh without one); ``None`` means "no sharing". Returns
-        ``(camera, is_new)`` - with *is_new* True the caller owns the initial
-        fit, otherwise it adopts the view the group already has.
+        mesh without one); ``None`` means "no sharing".
         """
         if group is None:
-            return Camera(), True
+            return Camera()
         key = id(group)
         entry = self._cameras.get(key)
         if entry is not None:
-            return entry[1], False
+            return entry[1]
         camera = Camera()
         try:
             ref = weakref.ref(group, lambda _r, k=key: self._cameras.pop(k, None))
         except TypeError:
             ref = group          # not weak-referenceable: hold it instead
         self._cameras[key] = [ref, camera]
-        return camera, True
+        return camera
 
     def set_needs_redraw(self):
         for comp in list(self._components.values()):

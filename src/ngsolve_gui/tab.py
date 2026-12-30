@@ -39,7 +39,9 @@ class _TabTools(Part):
 
 class ViewTab(PropertyPanelMixin, Div):
     """Subclasses set their data attributes (``mesh``, ``cf``, ``geo``) before
-    calling ``__init__`` and add their parts in ``view_parts()``."""
+    calling ``__init__`` and add their parts in ``view_parts()``. The scene is
+    drawn in a thread once the tab is mounted, or by ``ensure_drawn``; before
+    that ``scene`` is None."""
 
     _picking_always_active = False
 
@@ -57,16 +59,12 @@ class ViewTab(PropertyPanelMixin, Div):
             "camera_shared")
         given = data_dict.get("camera")
         if isinstance(given, Camera):
-            import numpy as np
-
             self._camera_group = None
             self._shared_camera = given
-            fresh = bool(np.allclose(given.transform.mat, np.identity(4)))
         else:
             self._camera_group = self._resolve_camera_group()
-            self._shared_camera, fresh = app_data.get_shared_camera(self._camera_group)
+            self._shared_camera = app_data.get_shared_camera(self._camera_group)
         self._own_camera = None if self.camera_shared.value else Camera()
-        camera_needs_fit = fresh or not self.camera_shared.value
 
         self.use_global_clipping = Observable(
             saved.get("use_global_clipping", data_dict.get("global_clipping", True)),
@@ -79,7 +77,8 @@ class ViewTab(PropertyPanelMixin, Div):
             camera=self.camera, clipping=self.clipping,
             defaults=SettingsDefaults(usersettings), state=saved,
             visible=computed(lambda: (c := current.value) is not None and c["name"] == name,
-                             "tab_visible"))
+                             "tab_visible"),
+            deferred=True, on_start=self._on_start)
         self.picking = Picking(
             self._pick_result, lambda r: self._pick_info(r),
             always=self._picking_always_active, **self.pick_handlers())
@@ -100,13 +99,6 @@ class ViewTab(PropertyPanelMixin, Div):
         self.configure()
         super().__init__(view, ui_class="relative-position fit")
 
-        self.draw()
-        if camera_needs_fit:
-            self.reset_camera()
-        clip = view.part("clipping")
-        if "clipping" in data_dict and clip is not None:
-            clip.apply_draw_option(data_dict["clipping"])
-
         self.camera_shared.on_change(self._apply_camera_shared)
         self.use_global_clipping.on_change(self._apply_global_clipping)
 
@@ -118,6 +110,21 @@ class ViewTab(PropertyPanelMixin, Div):
 
     def configure(self):
         """Apply options that win over the saved state (after it is loaded)."""
+
+    def _on_start(self):
+        """What needs the bounding box of the first scene."""
+        import numpy as np
+
+        # views sharing a camera: the one drawn first fits it
+        if np.allclose(self.camera.transform.mat, np.identity(4)):
+            self.reset_camera()
+        clip = self.view.part("clipping")
+        if clip is not None and isinstance(self.data, dict) and "clipping" in self.data:
+            clip.apply_draw_option(self.data["clipping"])
+
+    def ensure_drawn(self):
+        """Draw the scene now if the tab was not mounted yet."""
+        self.view.start()
 
     def draw(self):
         self.view.draw()
@@ -165,6 +172,7 @@ class ViewTab(PropertyPanelMixin, Div):
         from ngsolve_webgpu.cf import FunctionData
         from ngsolve_webgpu.mesh import MeshData
 
+        step(self.ensure_drawn)
         found, todo = set(), list(self.view.renderers)
         while todo:
             obj = todo.pop()
