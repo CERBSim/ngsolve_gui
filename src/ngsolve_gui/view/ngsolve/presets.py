@@ -15,6 +15,7 @@ from ..core.modules.field import Field
 from ..core.modules.regions import Regions
 from ..core.modules.subdivision import Subdivision, by_curve_order
 from .field import FieldSource
+from .frames import Frames
 from .geometry import GeometryContext, GeometryLayer, Meshing, Selection
 from .layers import Contact, Facet, FieldLinesLayer
 from .mesh import Curvature, mesh_context
@@ -52,7 +53,7 @@ def function_view(cf, region_or_mesh, undo=None, **draw):
         mesh_context(region_or_mesh),
         Subdivision(draw.get("subdivision"), max=FUNCTION_SUBDIVISION_MAX),
         Regions(undo=undo),
-        Field(), Deformation(), Complex(), Colormap(),
+        Field(), Deformation(), Complex(), Colormap(), Frames(),
         FieldSource(cf, region_or_mesh, order=draw.get("order"),
                     labels=draw.get("component_labels"),
                     deformation=draw.get("deformation"),

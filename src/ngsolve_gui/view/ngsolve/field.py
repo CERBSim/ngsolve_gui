@@ -7,6 +7,7 @@ from ngsolve_webgpu.cf import FunctionData
 from ngsolve_webgpu.mesh import MeshData
 
 from ..core.part import Part
+from .frames import FrameData
 
 
 def default_order(cf):
@@ -90,6 +91,7 @@ class FieldSource(Part):
     def attach(self, view):
         super().attach(view)
         self.context = view.part("mesh")
+        self.frames = view.part("frames")
         cf, options = self._initial
         self.set_cf(cf, **options)
         self.effect(self._push_quantity)
@@ -105,20 +107,23 @@ class FieldSource(Part):
             labels = [a + b for a in "xyz"[:dims[0]] for b in "xyz"[:dims[0]]]
         self.cf = cf
         self.order = order or default_order(cf)
-        data = FunctionData(self.context.base_data, cf, order=self.order, component_labels=labels)
+        data = self._function_data(self.context.base_data, cf, order=self.order,
+                                   component_labels=labels)
         if deformation is None and cf.dim == 1 and self.mesh.dim < 3:
             deformation = True
         self.vector_cf = None
         vectors = None
         if cf.dim == self.mesh.dim and cf.dim > 1:
             self.vector_cf = cf if cf.dim == 3 else ngs.CF((cf[0], cf[1], 0))
-            vectors = data if cf.dim == 3 else FunctionData(
+            vectors = data if cf.dim == 3 else self._function_data(
                 self.context.base_data, self.vector_cf, order=self.order)
         deform = resolve_deformation(deformation, cf, self.mesh.dim)
         self.deformation_cf = deform
+        if self.frames is not None:
+            self.frames.set_functions(cf, deform)
         deform_data = None
         if deform is not None:
-            deform_data = FunctionData(MeshData(self.region_or_mesh), deform,
+            deform_data = self._function_data(MeshData(self.region_or_mesh), deform,
                                        order=deformation_order or self.order)
         self._data, self._vectors = data, vectors
         self._quantities, self._derived = derived_quantities(cf), {}
@@ -133,6 +138,11 @@ class FieldSource(Part):
             if self.view.draws:
                 self.context.changed()
 
+    def _function_data(self, *args, **kwargs):
+        if self.frames is None:
+            return FunctionData(*args, **kwargs)
+        return FrameData(self.frames, *args, **kwargs)
+
     def _push_quantity(self):
         """The chosen derived quantity as the field data, evaluated on first use."""
         field = self.view.part("field")
@@ -140,7 +150,7 @@ class FieldSource(Part):
         data = self._data
         if name in self._quantities:
             if name not in self._derived:
-                self._derived[name] = FunctionData(self.context.base_data, self._quantities[name],
+                self._derived[name] = self._function_data(self.context.base_data, self._quantities[name],
                                                    order=self.order, component_labels=[name])
             data = self._derived[name]
         if field.data.value is not data:

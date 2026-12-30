@@ -177,6 +177,42 @@ def test_function_derived_quantities():
     assert field.quantities.value == () and field.quantity.value is None and field.dim == 1
 
 
+@standalone_app_test
+def test_function_frames_of_multidim():
+    import numpy as np
+    import ngsolve as ngs
+
+    from ngsolve_gui.app_data import AppData
+    from ngsolve_gui.function import FunctionComponent
+
+    mesh = ngs.Mesh(ngs.unit_square.GenerateMesh(maxh=0.3))
+    gf = ngs.GridFunction(ngs.H1(mesh, order=1), multidim=0)
+    tmp = ngs.GridFunction(gf.space)
+    for k in range(3):
+        tmp.vec[:] = k + 1
+        gf.AddMultiDimComponent(tmp.vec)
+    app_data = AppData()
+    tab = app_data.add_tab("t", FunctionComponent,
+                           {"obj": ngs.BoundaryFromVolumeCF(2 * gf), "mesh": mesh}, app_data)
+    mount(tab)
+    tab.ensure_drawn()
+    frames, field = tab.view.part("frames"), tab.view.part("field")
+    assert frames.count.value == 3
+    frames.interpolate.value = False
+    for t in (2.0, 1.0, 0.0):
+        frames.time.value = t
+        assert abs(float(np.real(field.evaluate((0.5, 0.5, 0)))) - 2 * (t + 1)) < 1e-10
+        # the frame is swapped in only while evaluating
+        assert [v[0] for v in gf.vecs] == [1, 2, 3]
+    # frames for the GPU blend, evaluated like the drawn data
+    data = field.data.value
+    assert frames._range(data, ([0.0, -2.0], [2.0, 1.0])) == (-2.0, 1.0)   # signed, no norm
+    data._create_data()
+    arrays, version, _ = data.frame_arrays(2)
+    assert version == data.data_version
+    assert np.allclose(arrays["data_2d"][5:], 3 * data.data_2d[5:])
+
+
 def _changed(value):
     if isinstance(value, bool):
         return not value
