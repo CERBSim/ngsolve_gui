@@ -137,7 +137,7 @@ class StatusFooter(Div):
                 geo = comp.geo
                 out = []
                 try:
-                    out.append(("Solids", _fmt(len(geo.shape.solids))))
+                    out.append(("Solids", _fmt(len(geo.solids))))
                 except Exception:
                     pass
                 out.append(("Faces", _fmt(len(geo.faces))))

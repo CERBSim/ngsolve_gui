@@ -2,6 +2,7 @@
 
 import ngsolve as ngs
 from netgen import occ
+from netgen.meshing import NetgenGeometry
 
 from . import Entry, register_inspector, register_memory
 
@@ -118,9 +119,9 @@ def _region(name, region):
 
 
 def _geometry(name, geo):
-    shape = geo.shape if isinstance(geo, occ.OCCGeometry) else geo
-    counts = (("solids", len(shape.solids)), ("faces", len(shape.faces)),
-              ("edges", len(shape.edges)), ("vertices", len(shape.vertices)))
+    counts = tuple((k, len(getattr(geo, k))) for k in ("solids", "faces", "edges", "vertices"))
+    if not any(n for _, n in counts):
+        return None
     return Entry(name, "Geometry", "mdi-cube-outline", counts, drawable=True)
 
 
@@ -136,7 +137,7 @@ _TYPES = (
     (ngs.BilinearForm, _bf),
     (ngs.LinearForm, _lf),
     (ngs.Region, _region),
-    ((occ.OCCGeometry, occ.TopoDS_Shape), _geometry),
+    ((NetgenGeometry, occ.TopoDS_Shape), _geometry),
     (ngs.CoefficientFunction, _cf),
 )
 

@@ -1,4 +1,4 @@
-"""Geometry views: the OCC geometry, its layer with hiding, click selection of
+"""Geometry views: the geometry, its layer with hiding, click selection of
 entities and meshing."""
 
 import threading
@@ -6,7 +6,7 @@ from collections import defaultdict
 
 import netgen.occ as ngocc
 from ngapp.components import Observable, untracked
-from ngsolve_webgpu.geometry import GeometryRenderer
+from ngsolve_webgpu.geometry import GeometryRenderer, netgen_entities
 from ngsolve_webgpu.pick import GeoPickResult
 
 from ..core.part import Binding, Layer, Part
@@ -14,10 +14,6 @@ from ..core.part import Binding, Layer, Part
 _NONE = 0xFFFFFFFF
 KINDS = {2: "face", 1: "edge", 0: "vertex"}
 LABELS = {"face": "Face", "edge": "Edge", "vertex": "Vertex", "solid": "Solid"}
-
-
-def _key(p):
-    return tuple(round(c, 8) for c in p)
 
 
 class GeometryContext(Part):
@@ -37,9 +33,9 @@ class GeometryContext(Part):
             if kind == "edge":
                 return self.geo.edges[index]
             if kind == "vertex":
-                return list(self.geo.shape.vertices)[index]
+                return self.geo.vertices[index]
             if kind == "solid":
-                return list(self.geo.shape.solids)[index]
+                return self.geo.solids[index]
         except Exception:
             pass
         return None
@@ -51,29 +47,17 @@ class GeometryContext(Part):
         return f"{LABELS.get(kind, kind)} {index}" + (f"  {name}" if name else "")
 
     def adjacency(self):
-        """(face -> solids, edge -> faces, vertex -> faces), matched by centers."""
+        """(face -> solids, edge -> faces, vertex -> faces)."""
         if self._adjacency is not None:
             return self._adjacency
-        geo = self.geo
         face_solids, edge_faces, vertex_faces = (defaultdict(set) for _ in range(3))
-        try:
-            centers = [_key(f.center) for f in geo.faces]
-            for si, solid in enumerate(geo.shape.solids):
-                own = {_key(f.center) for f in solid.faces}
-                for fi, c in enumerate(centers):
-                    if c in own:
-                        face_solids[fi].add(si)
-            edges = {_key(e.center): ei for ei, e in enumerate(geo.edges)}
-            vertices = {_key(v.p): vi for vi, v in enumerate(set(geo.shape.vertices))}
-            for fi, face in enumerate(geo.faces):
-                for e in face.edges:
-                    if _key(e.center) in edges:
-                        edge_faces[edges[_key(e.center)]].add(fi)
-                for v in face.vertices:
-                    if _key(v.p) in vertices:
-                        vertex_faces[vertices[_key(v.p)]].add(fi)
-        except Exception:
-            pass
+        edges = netgen_entities(self.geo, "edges")
+        for fi, face in enumerate(netgen_entities(self.geo, "faces")):
+            face_solids[fi] = {s for s in (face.domin, face.domout) if s >= 0}
+            for ei in face.edges:
+                edge_faces[ei].add(fi)
+                for vi in (edges[ei].start, edges[ei].end):
+                    vertex_faces[vi].add(fi)
         self._adjacency = (face_solids, edge_faces, vertex_faces)
         return self._adjacency
 
@@ -388,14 +372,14 @@ class Meshing(Part):
                 "closeedgefac": self.closeedgefac.value}
 
     def generate(self, on_mesh, on_error, on_done=None):
-        """Mesh a copy of the geometry in a thread; ``on_mesh(mesh)`` with the
+        """Mesh the geometry in a thread; ``on_mesh(mesh)`` with the
         ngsolve mesh, ``on_error(message)``; an abort calls neither. Returns
         the thread and an event set when meshing ended."""
         import netgen.meshing as ngm
         import ngsolve as ngs
         from .preview import get_terminate, set_terminate
 
-        shape = self.context.geo.shape
+        geo = self.context.geo
         options = self.options()
         done = threading.Event()
 
@@ -405,8 +389,9 @@ class Meshing(Part):
             try:
                 set_terminate(False)
                 with ngs.TaskManager():
-                    geo = ngocc.OCCGeometry(shape)
-                    geo.GenerateMesh(mesh=ng_mesh, **options)
+                    # a copy takes over names and mesh sizes set on the OCC shapes
+                    g = ngocc.OCCGeometry(geo.shape) if hasattr(geo, "shape") else geo
+                    g.GenerateMesh(mesh=ng_mesh, **options)
             except Exception as e:
                 error = e
             finally:

@@ -53,6 +53,8 @@ class GeometryComponent(ViewTab):
         return "Geometry"
 
     def property_actions(self):
+        if not hasattr(self.geo, "shape"):
+            return []
         return [{
             "label": "Download geometry", "icon": "mdi-download",
             "menu": [

@@ -79,6 +79,7 @@ def _candidate_geometry_classes():
         ("netgen.csg", "CSGeometry"),
         ("netgen.stl", "STLGeometry"),
         ("netgen.geom2d", "SplineGeometry"),
+        ("netgen.meshing", "NetgenGeometry"),  # base class, after the derived ones
     ):
         try:
             mod = __import__(modname, fromlist=[clsname])
