@@ -83,13 +83,15 @@ class Explorer(Div):
             QIcon(ui_name=computed(lambda: entry.value.icon), ui_size="xs", ui_color="grey-7"),
             Div(label, ui_class="ellipsis " + str(cb.grow)),
             Div(computed(lambda: entry.value.kind), ui_class=cb.hint, ui_style="font-size: 11px;"),
-            ui_class="row items-center no-wrap " + str(cb.gap_sm), ui_style="cursor: pointer;",
+            ui_class="row items-center no-wrap " + str(cb.gap_sm),
+            ui_style="cursor: pointer;" + ("" if parent else " height: var(--row);"),
         )
         is_open = computed(lambda: _within(self._open.value, name))
         head.on("click", lambda e=None: setattr(
             self._open, "value", parent if is_open.value else name))
         return Div(head, Show(is_open, lambda: self._details(entry, name)),
-                   ui_class=cb.nav_item if parent is None else None)
+                   ui_class=cb.nav_item if parent is None else None,
+                   ui_style=None if parent else "height: auto;")
 
     def _details(self, entry, name):
         def row(detail):

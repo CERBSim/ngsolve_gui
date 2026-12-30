@@ -11,7 +11,7 @@ class GeometrySelectionSection(Section):
     def __init__(self, comp):
         self.comp = comp
         sel = self.selection = comp.view.part("selection")
-        self.context = comp.view.part("geometry_context")
+        self.geo_context = comp.view.part("geometry_context")
         layer = comp.view.part("geometry")
 
         pick_row = Div(
@@ -74,7 +74,7 @@ class GeometrySelectionSection(Section):
         )
 
     def _entity_name_maxh(self, kind, index):
-        entity = self.context.entity(kind, index)
+        entity = self.geo_context.entity(kind, index)
         if entity is None:
             return ("", None)
         raw_maxh = entity.maxh

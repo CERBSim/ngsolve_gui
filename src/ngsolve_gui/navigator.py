@@ -152,7 +152,8 @@ class Navigator(Div):
             ui_class=nav_item,
         )
         comp = self.app_data._components.get(tab.peek()["uid"])
-        export = exporter(comp.data.get("obj"), comp.data.get("mesh")) if comp is not None else None
+        data = getattr(comp, "data", {})    # a tab which failed to build has none
+        export = exporter(data.get("obj"), data.get("mesh"))
         if export is not None:
             ext, write = export
             drag_export(item, computed(lambda: tab.value["title"] + ext), write)
